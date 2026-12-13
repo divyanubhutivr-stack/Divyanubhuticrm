@@ -48,6 +48,7 @@
       <a href="{{ url_for('ops.people') }}"><b>{{ adm.people.ops }}</b><span>Operations logins</span></a>
       <a href="{{ url_for('team') }}"><b>{{ adm.people.bd }}</b><span>Business dev. logins</span></a>
       <a href="{{ url_for('security_log') }}"><b class="{{ 'neg' if adm.failed > 5 }}">{{ adm.failed }}</b><span>failed logins · 7 days</span></a>
+      <a href="{{ url_for('storage') }}"><b class="{{ 'neg' if adm.disk.pct >= 85 }}">{{ adm.disk.pct }}%</b><span>storage used · {{ adm.disk.free }} free</span></a>
       <a href="{{ url_for('backups') }}"><b>{{ '✓' if adm.backup else '!' }}</b><span>{{ 'last backup ' ~ adm.backup if adm.backup else 'no backup yet' }}</span></a>
     </div>
     <div class="ws-links">
@@ -55,6 +56,7 @@
       <a class="btn small" href="{{ url_for('ops.people') }}">Operations people &amp; logins</a>
       <a class="btn small" href="{{ url_for('security_log') }}">Security log</a>
       <a class="btn small" href="{{ url_for('backups') }}">Backups</a>
+      <a class="btn small" href="{{ url_for('storage') }}">Storage</a>
       <a class="btn small" href="{{ url_for('ops.settings') }}">Ops settings</a>
       <a class="btn small" href="{{ url_for('sop_manage') }}">Edit calling SOP</a>
     </div>

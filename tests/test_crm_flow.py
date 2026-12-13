@@ -121,6 +121,15 @@ r = pooja.get(f"/recordings/{rec_call}"); assert r.status_code == 200, r.status_
 r = pooja.get(f"/calls/{rec_call}/transcript"); assert r.status_code == 200 and b"namaste" in r.data
 r = pooja.get(f"/calls/{rec_call}/transcript?download=1"); assert b"namaste" in r.data and r.headers["Content-Disposition"].startswith("attachment")
 r = pooja.get("/transcripts?q=namaste"); assert r.status_code == 200 and b"namaste" in r.data
+# storage clean-up removes old audio but keeps the call and its transcript
+with app.app_context():
+    crm.get_db().execute("UPDATE calls SET created_at='2020-01-01 10:00:00' WHERE id=?", (rec_call,)); crm.get_db().commit()
+assert pooja.get("/admin/storage").status_code == 403
+r = admin.post("/admin/storage", data=dict(csrf=atok, action="recordings", value="30", confirm="yes")); assert r.status_code == 302
+with app.app_context():
+    row = crm.get_db().execute("SELECT recording, transcript FROM calls WHERE id=?", (rec_call,)).fetchone()
+    assert row["recording"] is None and "namaste" in row["transcript"], dict(row)
+assert pooja.get(f"/calls/{rec_call}/transcript").status_code == 200
 
 r = pooja.post(f"/leads/{new_id}/call", data=dict(csrf=ptok, result="Connected")); assert r.status_code in (302, 403)
 with app.app_context():

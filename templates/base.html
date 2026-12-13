@@ -28,7 +28,7 @@
 {% set sales_admin = me.role in ('admin','bd_admin') %}
 {% set lv = ops_level(me) %}
 {# Admin works in three separate areas; everyone else only ever sees their own team's area #}
-{% set admin_eps = ('admin_hub','team','team_edit','security_log','backups','ops.settings','account_password','help_tours') %}
+{% set admin_eps = ('admin_hub','team','team_edit','security_log','backups','storage','ops.settings','account_password','help_tours') %}
 {% set ws = ('admin' if ep in admin_eps else ('ops' if ep.startswith('ops.') and ep not in ('ops.opportunities','ops.opportunity','ops.opp_new','ops.opp_edit','ops.opp_meetings','ops.opp_meeting') else 'bd')) if me.role == 'admin' else ('ops' if opsrole else 'bd') %}
 <aside class="sidebar" id="sidebar">
   <a class="brand" href="{{ url_for('admin_hub') if me.role == 'admin' else url_for('home') }}">
@@ -52,6 +52,7 @@
       <span class="nav-label">Safety &amp; settings</span>
       <a href="{{ url_for('security_log') }}" class="{{ 'on' if ep == 'security_log' }}">{{ ui.icon('check') }} Security log</a>
       <a href="{{ url_for('backups') }}" class="{{ 'on' if ep == 'backups' }}">{{ ui.icon('download') }} Backups</a>
+      <a href="{{ url_for('storage') }}" class="{{ 'on' if ep == 'storage' }}">{{ ui.icon('columns') }} Storage</a>
       <a href="{{ url_for('ops.settings') }}" class="{{ 'on' if ep == 'ops.settings' }}">{{ ui.icon('edit') }} Ops settings</a>
       <a href="{{ url_for('account_password') }}" class="{{ 'on' if ep == 'account_password' }}">{{ ui.icon('check') }} My password</a>
       <a href="{{ url_for('help_tours') }}" class="{{ 'on' if ep == 'help_tours' }}">{{ ui.icon('grad') }} Guided tours</a>
@@ -83,7 +84,8 @@
       <a href="{{ url_for('ops.agreements') }}" class="{{ 'on' if ep == 'ops.agreements' }}">{{ ui.icon('check') }} Agreements &amp; KYC</a>
       <a href="{{ url_for('ops.inventory') }}" class="{{ 'on' if ep == 'ops.inventory' }}">{{ ui.icon('list') }} Devices</a>
       <a href="{{ url_for('ops.reports') }}" class="{{ 'on' if ep == 'ops.reports' }}">{{ ui.icon('chart') }} Reports</a>
-      {% if lv >= 5 %}<a href="{{ url_for('ops.settings') }}" class="{{ 'on' if ep == 'ops.settings' }}">{{ ui.icon('edit') }} Ops settings</a>{% endif %}
+      {% if lv >= 5 %}<a href="{{ url_for('ops.settings') }}" class="{{ 'on' if ep == 'ops.settings' }}">{{ ui.icon('edit') }} Ops settings</a>
+      <a href="{{ url_for('storage') }}" class="{{ 'on' if ep == 'storage' }}">{{ ui.icon('columns') }} Storage</a>{% endif %}
       {% if lv >= 4 %}
       <span class="nav-label">Business</span>
       <a href="{{ url_for('ops.opportunities') }}" class="{{ 'on' if ep in ('ops.opportunities','ops.opportunity','ops.opp_new','ops.opp_edit') }}">{{ ui.icon('rupee') }} Opportunities</a>
@@ -127,6 +129,7 @@
         <a href="{{ url_for('reports') }}" class="{{ 'on' if ep == 'reports' }}">{{ ui.icon('chart') }} Call reports</a>
         <a href="{{ url_for('import_leads') }}" class="{{ 'on' if ep == 'import_leads' }}">{{ ui.icon('upload') }} Import leads</a>
         <a href="{{ url_for('team') }}" class="{{ 'on' if ep in ('team','team_edit') and me.role == 'bd_admin' }}">{{ ui.icon('users') }} Team &amp; logins</a>
+        {% if me.role == 'bd_admin' %}<a href="{{ url_for('storage') }}" class="{{ 'on' if ep == 'storage' }}">{{ ui.icon('columns') }} Storage</a>{% endif %}
         <span class="nav-label">Tenders &amp; projects</span>
         <a href="{{ url_for('ops.opportunities') }}" class="{{ 'on' if ep in ('ops.opportunities','ops.opportunity','ops.opp_new','ops.opp_edit') }}">{{ ui.icon('rupee') }} Opportunities</a>
         <a href="{{ url_for('ops.opp_meetings') }}" class="{{ 'on' if ep in ('ops.opp_meetings','ops.opp_meeting') }}">{{ ui.icon('clock') }} Business meetings</a>

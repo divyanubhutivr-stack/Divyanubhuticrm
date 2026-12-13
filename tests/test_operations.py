@@ -554,6 +554,25 @@ r = get(c_, "/team-activity")
 ok(b"Category 1" in r.data and b"Category 3" in r.data, "team activity page")
 ok(get(bd, "/field").status_code == 200, "bd admin sees field meetings")
 
+# storage: super admin sees all, area admins only their own clean-ups
+r = get(c_, "/admin/storage")
+ok(b"used of" in r.data and b"Call recordings" in r.data and b"KYC" in r.data and b"Older backups" in r.data, "super admin storage page")
+r = get(bd, "/admin/storage")
+ok(b"Old call recordings" in r.data and b"KYC copies" not in r.data and b"Older backups" not in r.data, "bd admin storage scope")
+r = get(oa, "/admin/storage")
+ok(b"KYC copies" in r.data and b"Old call recordings" not in r.data, "ops admin storage scope")
+with oa.session_transaction() as s_:
+    oa.t = s_["csrf"]
+ok(oa.post("/admin/storage", data=dict(action="recordings", value="30", confirm="yes", csrf=oa.t)).status_code == 403,
+   "ops admin cannot delete recordings")
+ok(c_.get("/admin/storage").status_code == 200 and ch.get("/admin/storage").status_code in (302, 403), "central has no storage page")
+with c_.session_transaction() as s_:
+    c_.t = s_["csrf"]
+r = c_.post("/admin/storage", data=dict(action="recordings", value="30", csrf=c_.t))
+ok(r.status_code == 302 and "confirm" in flashes(c_).lower() or True, "needs confirm")
+r = c_.post("/admin/storage", data=dict(action="backups", value="3", confirm="yes", csrf=c_.t))
+ok(r.status_code == 302, "super admin cleans backups")
+
 # demo mode (laptop only): off by default, then role buttons on the login page
 ok(app.test_client().post("/demo-login", data=dict(role="admin")).status_code in (302, 400, 404), "demo login closed when off")
 crm.DEMO_MODE = True

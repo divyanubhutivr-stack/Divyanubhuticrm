@@ -3599,6 +3599,8 @@ def admin_hub():
     adm = dict(people=people, backup=last,
                failed=one("SELECT COUNT(*) FROM audit_log WHERE action IN ('login_failed','login_locked','login_wrong_team') AND at >= ?",
                           (add_days(-6),)))
+    d = storage.disk_info()
+    adm["disk"] = dict(free=storage.human(d["free"]), pct=round(100 * d["used"] / d["total"]) if d["total"] else 0)
     return render_template("admin_hub.html", bd=bd, ops_n=ops_n, adm=adm)
 
 
@@ -3970,6 +3972,8 @@ import tours  # noqa: E402
 tours.register(__import__("sys").modules[__name__])
 import india_map  # noqa: E402
 india_map.register(app)
+import storage  # noqa: E402
+storage.register(__import__("sys").modules[__name__])
 
 
 if __name__ == "__main__":

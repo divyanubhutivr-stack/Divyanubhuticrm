@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Storage{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">{{ 'Super Admin' if me.role == 'admin' else ('Business dev. admin' if me.role == 'bd_admin' else 'Operations admin') }}</span><h1>Storage</h1>
+  <p class="muted">How much space is used, what is using it, and how to free some up. Clean-up removes old <b>files</b> only; leads, calls, transcripts, payments and people always stay.</p></div>
+</div>
+
+<section class="card st-overview" data-tour="st-meter">
+  <div class="st-meter-head">
+    <div><span class="st-big">{{ human(disk.used) }}</span> <span class="muted">used of {{ human(disk.total) }}</span></div>
+    <div class="st-free {{ 'bad' if pct_used >= 85 else ('warn' if pct_used >= 70 else 'good') }}"><b>{{ human(disk.free) }}</b> free · {{ 100 - pct_used }}%</div>
+  </div>
+  <div class="st-bar" role="img" aria-label="{{ pct_used }}% of the storage is used">
+    <span class="st-fill {{ 'bad' if pct_used >= 85 else ('warn' if pct_used >= 70 else 'good') }}" style="width: {{ pct_used }}%"></span>
+  </div>
+  <div class="st-facts">
+    <div><b>{{ human(disk.crm) }}</b><span>used by the CRM itself</span></div>
+    <div><b>{{ human(per_day * 30) }}</b><span>added in the last 30 days</span></div>
+    <div><b>{% if days_left is none %}—{% elif days_left > 3650 %}10+ years{% elif days_left > 730 %}{{ (days_left / 365)|round(1) }} years{% elif days_left > 60 %}{{ (days_left / 30)|round|int }} months{% else %}{{ days_left }} days{% endif %}</b><span>until full, at this rate</span></div>
+  </div>
+  {% if pct_used >= 85 %}<div class="flash error">Storage is almost full. Clean up below, or make the disk bigger in your hosting dashboard (Render → Disks).</div>
+  {% elif pct_used >= 70 %}<div class="flash info">Storage is getting full. Consider cleaning up old recordings or making the disk bigger.</div>{% endif %}
+</section>
+
+<div class="grid g-2">
+<section class="card" data-tour="st-cats">
+  <div class="card-head"><h2>What is using the space</h2></div>
+  <ul class="st-cats">
+  {% for c in cats %}
+    <li>
+      <div class="st-cat-row"><span><b>{{ c.label }}</b><small class="muted">{{ c.what }}</small></span><b class="nowrap">{{ human(c.size) }}</b></div>
+      <div class="st-mini"><span class="a-{{ c.area }}" style="width: {{ [c.pct, 1]|max }}%"></span></div>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+
+<section class="card" data-tour="st-clean">
+  <div class="card-head"><h2>Free up space</h2></div>
+  <p class="small muted">The number next to each choice shows what would be removed. Nothing is deleted until you tick the box and press Delete. Every clean-up is written to the security log.</p>
+  {% for a in actions %}
+  <form method="post" class="st-action" data-confirm="Delete these files? This cannot be undone.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ a.key }}">
+    <div><b>{{ a.title }}</b><p class="small muted">{{ a.expl }}</p></div>
+    <div class="st-act-row">
+      <select name="value" aria-label="Which files">{% for o in a.opts %}<option value="{{ o.value }}" {{ 'selected' if o.value == a.default }}>{{ o.label }} · {{ o.files }} file{{ 's' if o.files != 1 }}, {{ o.human }}</option>{% endfor %}</select>
+      <label class="check small"><input type="checkbox" name="confirm" value="yes" required> I understand</label>
+      <button class="btn small danger">Delete</button>
+    </div>
+  </form>
+  {% else %}<p class="muted">No clean-up actions for your role.</p>{% endfor %}
+  {% if me.role == 'admin' %}<p class="small"><a href="{{ url_for('backups') }}">Download a backup first →</a></p>{% endif %}
+</section>
+</div>
+{% endblock %}
