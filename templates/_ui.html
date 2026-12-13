@@ -30,13 +30,8 @@
 </svg>
 {%- endmacro %}
 
-{% macro logo(size=40) -%}
-<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" aria-hidden="true">
-  <rect x="4" y="14" width="56" height="34" rx="13" fill="none" stroke="#EE6A1F" stroke-width="5"/>
-  <path d="M14 31c5-8 11-11 18-11s13 3 18 11c-5 8-11 11-18 11s-13-3-18-11z" fill="#4A2766"/>
-  <circle cx="32" cy="31" r="6.5" fill="#EE6A1F"/><circle cx="34" cy="29" r="2" fill="#fff"/>
-  <path d="M26 48l6 7 6-7" fill="#EE6A1F"/>
-</svg>
+{% macro logo(size=40, tile=True) -%}
+<span class="logo-tile{{ '' if tile else ' bare' }}" style="width:{{ size }}px;height:{{ size }}px"><img src="{{ asset('logo-mark.png') }}" alt="" width="{{ (size * 0.82)|int }}" height="{{ (size * 0.62)|int }}"></span>
 {%- endmacro %}
 
 {% set TEMP_COLORS = {'Cold':'#5B8DEF','Normal':'#9A92A6','Hot':'#EE6A1F','Very Important':'#D63B4A','Premium':'#B8860B'} %}
