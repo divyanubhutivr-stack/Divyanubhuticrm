@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Log in{% endblock %}
+{% block bodyclass %}login-page{% endblock %}
+{% block content %}
+<div class="login-split">
+  <section class="login-hero">
+    <div class="mandala"></div>
+    {{ ui.logo(64) }}
+    <h1>Visualizing the Unseen.<br><span>Experiencing the Unknown.</span></h1>
+    <p>Divyanubhuti workspace: operations, business development and admin, each with its own login.</p>
+    <ul class="hero-points">
+      <li>📍 Operations: stations, staff, billing, devices</li>
+      <li>📞 Business development: calls, closing, field meetings</li>
+      <li>🛡️ Admin: everything, logins and settings</li>
+    </ul>
+  </section>
+  <section class="login-box">
+    {% if not team %}
+    <h2>Choose your team</h2>
+    <p class="muted">Each team has its own login and sees only its own work.</p>
+    <div class="team-pick">
+      {% for key, t in TEAMS.items() %}
+      <a class="team-card t-{{ key }}" href="{{ url_for('login', team=key, next=request.args.get('next')) }}">
+        <span class="team-ic">{{ t.icon }}</span>
+        <span class="team-txt"><b>{{ t.title }}</b><small>{{ t.sub }}</small>
+          <em>{% for r in t.roles %}{{ ROLE_CATEGORY[r] ~ ' · ' if r in ROLE_CATEGORY }}{{ ROLES.get(r) or ROLE_LABELS.get(r) }}{{ ', ' if not loop.last }}{% endfor %}</em></span>
+        <span class="team-go">→</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    {% set t = TEAMS[team] %}
+    <a class="small back" href="{{ url_for('login', next=request.args.get('next')) }}">← Choose another team</a>
+    <h2>{{ t.icon }} {{ t.title }}</h2>
+    {% if demo %}
+    <p class="muted">Demo mode: choose who you are to go straight in. No password needed.</p>
+    <div class="demo-roles {{ 'one' if demo|length == 1 }}">
+      {% for d in demo %}
+      <form method="post" action="{{ url_for('demo_login') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="role" value="{{ d.role }}">
+        <button class="demo-role r-{{ d.role }}" {{ 'disabled' if not d.user }}>
+          <b>{{ d.title }}</b><span>{{ d.desc }}</span>
+          {% if not d.user %}<small>no demo login yet</small>{% endif %}
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+    <details class="demo-pw"><summary>Log in with an ID and password instead</summary>
+    {% else %}
+    <p class="muted">Log in with the ID and password {{ 'you chose when setting up the CRM' if team == 'admin' else 'your admin gave you' }}.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('login', team=team, next=request.args.get('next')) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="team" value="{{ team }}">
+      <label>Login ID
+        <input name="username" value="{{ username }}" autocomplete="username" required {{ 'autofocus' if not demo }} autocapitalize="none" placeholder="{{ {'ops': 'e.g. suresh', 'bd': 'e.g. pooja', 'admin': 'e.g. admin'}[team] }}">
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn primary wide big">Log in to {{ t.title }}</button>
+    </form>
+    {% if demo %}</details>{% endif %}
+    <p class="muted small center">Forgot your password? Ask your admin to reset it.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

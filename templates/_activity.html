@@ -1,0 +1,19 @@
+<ul class="feed">
+{% for r in recent %}
+  <li>
+    <span class="feed-dot {{ 'k-' ~ (r.a|slug) if r.k == 'act' else ('ok' if r.a in ('Connected','Call back later') else 'miss' if r.a in RETRY_MINUTES else 'note' if r.a == 'Note' else 'bad') }}"></span>
+    <div>
+      <a href="{{ url_for('lead_detail', lead_id=r.lead_id) }}"><b>{{ r.lead_name }}</b></a>
+      {% if r.k == 'call' %}
+        — {{ 'note' if r.a == 'Note' else r.a|lower }}{% if r.d %} · {{ r.d|dur }}{% endif %}
+        {% if r.b %}<div class="small muted clamp">“{{ r.b }}”</div>{% endif %}
+      {% else %}
+        — {{ r.b }}
+      {% endif %}
+      <div class="tiny muted">{{ r.user_name or 'System' }} · {{ r.created_at|nicedt }}</div>
+    </div>
+  </li>
+{% else %}
+  <li class="muted small">Nothing yet.</li>
+{% endfor %}
+</ul>

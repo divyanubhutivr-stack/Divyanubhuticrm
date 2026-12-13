@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ 'New lead' if is_new else 'Edit ' ~ c.name }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('lead_detail', lead_id=c.id) if not is_new else url_for('leads') }}">← Back</a>
+<h1>{{ 'Add a new lead' if is_new else 'Edit ' ~ c.name }}</h1>
+<form method="post" class="card form-card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h3>Contact</h3>
+  <div class="row2">
+    <label>Full name *<input name="name" value="{{ c.name or '' }}" required></label>
+    <label>Phone *<input name="phone" value="{{ c.phone or '' }}" inputmode="tel" required placeholder="98765 43210"></label>
+  </div>
+  <div class="row3">
+    <label>Alternate phone<input name="alt_phone" value="{{ c.alt_phone or '' }}" inputmode="tel"></label>
+    <label>Email<input name="email" type="email" value="{{ c.email or '' }}"></label>
+    <label>Source<select name="source"><option value="">—</option>{% for s in SOURCES %}<option {{ 'selected' if c.source == s }}>{{ s }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row3">
+    <label>City<input name="city" value="{{ c.city or '' }}"></label>
+    <label>State<input name="state" value="{{ c.state or '' }}" placeholder="e.g. Rajasthan"></label>
+    <label>Location type<select name="location_type"><option value="">—</option>{% for t in LOCATION_TYPES %}<option {{ 'selected' if c.location_type == t }}>{{ t }}</option>{% endfor %}</select></label>
+  </div>
+  <h3>What we know so far</h3>
+  <div class="row2">
+    <label>Budget<select name="budget"><option value="">Not known</option>{% for b in BUDGETS %}<option {{ 'selected' if c.budget == b }}>{{ b }}</option>{% endfor %}</select></label>
+    <label>Temperature<select name="temperature"><option value="">Not rated</option>{% for t in TEMPERATURES %}<option {{ 'selected' if c.temperature == t }}>{{ t }}</option>{% endfor %}</select></label>
+  </div>
+  <label>Notes<textarea name="notes" rows="3">{{ c.notes or '' }}</textarea></label>
+  {% if is_new and me.role in SALES_ADMINS %}
+    <label>Allot to (First Impression)
+      <select name="stage1_owner_id"><option value="">Don't allot yet</option>
+        {% for u in stage1_team %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select></label>
+  {% elif is_new %}
+    <p class="muted small">This lead will be allotted to you.</p>
+  {% endif %}
+  <div class="form-foot"><button class="btn primary big">{{ 'Add lead' if is_new else 'Save details' }}</button></div>
+</form>
+{% endblock %}

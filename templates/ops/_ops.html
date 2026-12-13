@@ -1,0 +1,38 @@
+{% macro status(code, label) -%}
+<span class="st-chip st-{{ code }}"><i></i>{{ label }}</span>
+{%- endmacro %}
+
+{% macro channel(c) -%}
+<span class="chip tiny ch-{{ c }}">{{ CHANNELS.get(c, c) }}</span>
+{%- endmacro %}
+
+{% macro rs(n) -%}{{ n|inr }}{%- endmacro %}
+
+{% macro doc_chip(status) -%}
+{% if status == 'verified' %}<span class="chip tiny green">✓ Verified</span>
+{% elif status == 'rejected' %}<span class="chip tiny red-chip">✕ Rejected</span>
+{% else %}<span class="chip tiny warn">Uploaded · to verify</span>{% endif %}
+{%- endmacro %}
+
+{% macro pay_chip(status) -%}
+{% if status == 'approved' %}<span class="chip tiny green">✓ Approved</span>
+{% elif status == 'rejected' %}<span class="chip tiny red-chip">✕ Rejected</span>
+{% else %}<span class="chip tiny warn">Waiting for approval</span>{% endif %}
+{%- endmacro %}
+
+{% macro ticket_chip(t) -%}
+<span class="chip tiny tk-{{ t.status }}">{{ TICKET_STATUS.get(t.status, t.status) }}</span>{% if t.priority == 'urgent' %} <span class="chip tiny red-chip">Urgent</span>{% endif %}
+{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf" value="{{ csrf_token() }}">{%- endmacro %}
+
+{% macro broadcast(b, compact=False) -%}
+<article class="bc {{ 'unread' if not b.read_at }}">
+  <div class="bc-head"><span class="bc-kind">{{ BROADCAST_KINDS.get(b.kind, '📢') }}</span><span class="tiny muted">{{ b.created_at|nicedt }}{% if b.sender %} · {{ b.sender }}{% endif %}</span></div>
+  <h3>{{ b.title }}</h3>
+  <p class="{{ 'clamp' if compact }}">{{ b.body }}</p>
+  {% if not b.read_at and b.created_by != me.id %}
+  <form method="post" action="{{ url_for('ops.broadcasts') }}">{{ csrf() }}<input type="hidden" name="action" value="read"><input type="hidden" name="bid" value="{{ b.id }}"><button class="btn small">✓ Got it</button></form>
+  {% endif %}
+</article>
+{%- endmacro %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Leads{% endblock %}
+{% block content %}
+{% set admin = me.role in SALES_ADMINS %}
+{% set overview = view == 'overview' %}
+<div class="page-head">
+  <div>
+    <h1>{% if admin %}All leads{% elif overview %}All leads <span class="chip ro">view only</span>{% else %}Call queue{% endif %}</h1>
+    <p class="muted">{% if batch %}📋 List “{{ batch }}” · {% endif %}{{ rows|length }} shown{% if overview %} · you can see every lead's status, but only act on your own{% endif %}</p>
+  </div>
+  {% if admin %}
+  <div class="head-actions">
+    <a class="btn" href="{{ url_for('export_leads') }}">{{ ui.icon('download', 16) }} Export</a>
+    <a class="btn primary" href="{{ url_for('lead_new') }}">{{ ui.icon('plus', 16) }} Add lead</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if tabs %}
+<div class="tabs">
+  {% for key, label, n in tabs %}
+    <a href="{{ url_for('leads', view=key) }}" class="{{ 'on' if view == key }}">{{ label }}{% if n is not none %} <span class="tab-n {{ 'hot' if key == 'queue' and n }}">{{ n }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+{% elif admin %}
+<div class="tabs">
+  <a href="{{ url_for('leads') }}" class="{{ 'on' if view == 'all' and not phase }}">All</a>
+  <a href="{{ url_for('leads', view='unassigned', batch=batch or None) }}" class="{{ 'on' if view == 'unassigned' }}">Waiting to allot</a>
+  <a href="{{ url_for('leads', view='due') }}" class="{{ 'on' if view == 'due' }}">Overdue</a>
+  {% for p, label in PHASES.items() %}
+    <a href="{{ url_for('leads', phase=p) }}" class="{{ 'on' if phase == p and view == 'all' }}">{{ label }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<form class="filters" method="get">
+  <input type="hidden" name="view" value="{{ view }}">
+  <input name="q" value="{{ q }}" placeholder="Search name, phone, city…">
+  {% if admin %}
+    <select name="owner" data-autosubmit>
+      <option value="">Everyone</option>
+      <option value="none" {{ 'selected' if owner == 'none' }}>Nobody (unallotted)</option>
+      {% for u in all_team %}<option value="{{ u.id }}" {{ 'selected' if owner == u.id|string }}>{{ u.full_name }} ({{ ROLES[u.role] }})</option>{% endfor %}
+    </select>
+  {% endif %}
+  {% if admin or overview %}
+    <select name="phase" data-autosubmit>
+      <option value="">Any phase</option>
+      {% for p, label in PHASES.items() %}<option value="{{ p }}" {{ 'selected' if phase == p }}>{{ label }}</option>{% endfor %}
+    </select>
+  {% endif %}
+  {% if admin and batches %}
+    <select name="batch" data-autosubmit>
+      <option value="">All lists</option>
+      {% for b in batches %}<option value="{{ b }}" {{ 'selected' if batch == b }}>📋 {{ b }}</option>{% endfor %}
+    </select>
+  {% endif %}
+  <select name="temp" data-autosubmit>
+    <option value="">Any temperature</option>
+    {% for t in TEMPERATURES %}<option {{ 'selected' if temp == t }}>{{ t }}</option>{% endfor %}
+  </select>
+  <select name="budget" data-autosubmit>
+    <option value="">Any budget</option>
+    {% for b in BUDGETS %}<option {{ 'selected' if budget == b }}>{{ b }}</option>{% endfor %}
+  </select>
+  <button class="btn">Filter</button>
+  {% if q or temp or budget or owner or phase or batch %}<a class="btn ghost" href="{{ url_for('leads', view=view) }}">Clear</a>{% endif %}
+</form>
+
+{% if admin %}
+<form method="post" action="{{ url_for('leads_assign') }}" id="bulk">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="back" value="{{ request.full_path }}">
+  <div class="bulk-bar" id="bulk-bar">
+    <label class="check"><input type="checkbox" id="check-all"> Select all</label>
+    <span class="muted small" id="bulk-n">0 selected</span>
+    <span class="grow"></span>
+    <select name="to" required>
+      <option value="">Allot selected to…</option>
+      <option value="even">⚖️ Share evenly across First Impression team</option>
+      {% for u in stage1_team %}<option value="{{ u.id }}">{{ u.full_name }}{% if not u.training_done_at %} (in training){% endif %}</option>{% endfor %}
+      <option value="none">— Remove allotment</option>
+    </select>
+    <button class="btn primary">Allot</button>
+  </div>
+{% endif %}
+
+<div class="card table-wrap flush">
+<table class="tbl leads-tbl">
+  <thead><tr>
+    {% if admin %}<th class="w-check"></th>{% endif %}
+    <th>Lead</th><th>Stage</th><th>Temp · Budget</th><th>Ready?</th><th>Calls</th><th>Next step</th><th>Owner</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for c in rows %}
+    <tr class="{{ 'row-over' if c.next_action_at and c.next_action_at <= now_s and c.phase in ('stage1','stage2') }}">
+      {% if admin %}<td><input type="checkbox" name="ids" value="{{ c.id }}" class="row-check" {{ 'disabled' if c.phase != 'stage1' }} title="{{ 'Only First Impression leads can be allotted here' if c.phase != 'stage1' }}"></td>{% endif %}
+      <td>
+        <a class="who" href="{{ url_for('lead_detail', lead_id=c.id) }}">{{ ui.avatar(c.name, 'sm') }}
+          <span><b>{{ c.name }}</b><br><span class="small muted">{{ c.phone }}{% if c.city %} · {{ c.city }}{% endif %}</span>{% if admin and c.batch and not batch %}<br><span class="tiny muted">📋 {{ c.batch }}</span>{% endif %}</span></a>
+      </td>
+      <td>{{ ui.phase_chip(c.phase, c.status) }}</td>
+      <td>{{ ui.temp_chip(c.temperature) }}{% if c.budget %}<div class="small muted">{{ c.budget }}</div>{% endif %}</td>
+      <td>{{ ui.flags(c, compact=True) }}</td>
+      <td>{{ ui.calls_badge(c) }}{% if c.last_result %}<div class="tiny muted">last: {{ c.last_result }}{% if c.last_call_at %} · {{ c.last_call_at|nicedt }}{% endif %}</div>{% endif %}</td>
+      <td>{% if c.phase in ('stage1','stage2') %}{{ ui.due_chip(c) or '' }}{% if not c.next_action_at %}<span class="muted small">{{ 'Call now' if not c.call_count else '—' }}</span>{% endif %}
+          {% elif c.phase == 'won' %}<span class="chip pay-{{ payment_status(c)|slug }}">{{ payment_status(c) }}</span>{% endif %}</td>
+      <td class="small">{% if c.s1_name %}<div>{{ c.s1_name }}</div>{% endif %}{% if c.s2_name %}<div class="muted">→ {{ c.s2_name }}</div>{% endif %}{% if not c.s1_name and not c.s2_name %}<span class="chip tiny warn">Unallotted</span>{% endif %}</td>
+      <td class="nowrap">
+        {% if can_act(c) %}<a class="btn small call" href="tel:{{ c.phone }}">{{ ui.icon('phone', 14) }}</a>{% endif %}
+        <a class="btn small" href="{{ url_for('lead_detail', lead_id=c.id) }}">Open</a>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="empty">{% if view == 'queue' %}🎉 Your queue is clear. Check “Scheduled” for later calls.{% else %}No leads here.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if admin %}</form>{% endif %}
+{% endblock %}

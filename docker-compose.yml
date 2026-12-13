@@ -1,0 +1,33 @@
+# One-command production install on any Linux server (Ubuntu VPS etc.):
+#   1. point your domain's DNS (A record) to the server
+#   2. cp .env.example .env   and set CRM_DOMAIN
+#   3. docker compose up -d --build
+# Caddy gets and renews the HTTPS certificate automatically.
+services:
+  crm:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - crm-data:/data            # database, recordings, SOP files, backups, logs
+    expose:
+      - "8000"                    # not published: only Caddy can reach it
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [crm]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CRM_DOMAIN: ${CRM_DOMAIN:?set CRM_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  crm-data:
+  caddy-data:
+  caddy-config:

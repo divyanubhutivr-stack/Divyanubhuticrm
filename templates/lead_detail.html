@@ -1,0 +1,450 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block content %}
+{% set act = can_act(c) %}
+{% set admin = me.role in SALES_ADMINS %}
+
+<a class="back" href="{{ request.referrer if request.referrer and '/leads' in request.referrer and '/leads/' ~ c.id not in request.referrer else url_for('leads') }}">← Back</a>
+
+<section class="lead-hero t-border-{{ (c.temperature or 'none')|slug }}">
+  <div class="lh-main">
+    {{ ui.avatar(c.name, 'lg') }}
+    <div>
+      <h1>{{ c.name }}</h1>
+      <div class="lh-sub">
+        <a href="tel:{{ c.phone }}" class="phone-link">{{ ui.icon('phone', 14) }} {{ c.phone }}</a>
+        {% if c.alt_phone %}<a href="tel:{{ c.alt_phone }}" class="phone-link muted">{{ c.alt_phone }}</a>{% endif %}
+        {% if c.city or c.state %}<span>📍 {{ c.city }}{% if c.state %}, {{ c.state }}{% endif %}</span>{% endif %}
+        {% if c.source %}<span class="muted">via {{ c.source }}</span>{% endif %}
+      </div>
+      <div class="lh-chips">
+        {{ ui.phase_chip(c.phase, c.status) }} {{ ui.temp_chip(c.temperature) }}
+        {% if c.budget %}<span class="chip">💵 {{ c.budget }}</span>{% endif %}
+        {% if c.location_type %}<span class="chip">🛕 {{ c.location_type }}</span>{% endif %}
+      </div>
+      <div class="mt-s">{{ ui.flags(c) }}</div>
+    </div>
+  </div>
+  <div class="lh-side">
+    <div class="call-counter">
+      <b>{{ c.call_count }}</b>
+      <span>time{{ 's' if c.call_count != 1 }} called</span>
+      {% if c.retry_count %}<em>{{ c.retry_count }} missed in a row</em>{% endif %}
+    </div>
+    <div class="lh-actions">
+      <a class="btn call" href="tel:{{ c.phone }}">{{ ui.icon('phone', 16) }} Dial</a>
+      <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/91{{ c.phone }}">{{ ui.icon('whatsapp', 16) }} WhatsApp</a>
+      {% if act or admin %}<a class="btn ghost" href="{{ url_for('lead_edit', lead_id=c.id) }}">{{ ui.icon('edit', 15) }} Edit</a>{% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="stat-strip">
+  <div><b>{{ stats.calls }}</b><span>calls made</span></div>
+  <div><b>{{ stats.reached }}</b><span>connected</span></div>
+  <div><b>{{ stats.missed }}</b><span>not reached</span></div>
+  <div><b>{{ stats.talk|dur }}</b><span>talk time</span></div>
+  <div><b>{{ stats.recordings }}</b><span>recordings</span></div>
+  <div><b>{{ stats.stage1 }} / {{ stats.stage2 }}</b><span>First Impression / Closing calls</span></div>
+</div>
+
+{% if c.next_action_at and c.phase in ('stage1','stage2') %}
+<div class="next-banner {{ 'over' if c.next_action_at <= now_s }}">
+  {{ ui.icon('bell', 18) }}
+  <div><b>Next: {{ c.next_action_type or 'Call' }} · {{ c.next_action_at|nicedt }}</b>
+    <span data-countdown="{{ c.next_action_at|iso }}" class="small"></span>
+    {% if c.next_action_note %}<div class="small">{{ c.next_action_note }}</div>{% endif %}</div>
+</div>
+{% endif %}
+
+{% if c.transfer_note and c.phase in ('transfer','stage2','won') %}
+<div class="handover">
+  <b>🤝 Handover from {{ c.s1_name or 'First Impression' }}</b>{% if c.transferred_at %} <span class="muted small">· {{ c.transferred_at|nicedt }}</span>{% endif %}
+  <p>{{ c.transfer_note }}</p>
+</div>
+{% endif %}
+{% if c.phase == 'transfer' %}
+  <div class="flash info">This lead is waiting for the admin to assign a Closing Team member.{% if admin %} <a href="{{ url_for('transfers') }}">Assign now →</a>{% endif %}</div>
+{% endif %}
+{% if c.phase == 'lost' %}
+  <div class="flash error">Closed{% if c.lost_reason %}: {{ c.lost_reason }}{% endif %}.{% if admin %} Use “Reopen” below to bring it back.{% endif %}</div>
+{% endif %}
+{% if not act and c.phase not in ('transfer','lost') %}
+  <div class="flash info">👁 View only — {% if me.role == 'stage1' %}this lead is now with the Closing Team. You can follow what happens next below.{% else %}this lead belongs to {{ c.s2_name or c.s1_name or 'someone else' }}.{% endif %}</div>
+{% endif %}
+
+<div class="grid g-detail">
+<div>
+  {% if act %}
+  {# ===================== CALL CONSOLE ===================== #}
+  <section class="card console" id="call-console" data-lead="{{ c.id }}" data-phone="{{ c.phone }}">
+    <div class="console-idle">
+      <div>
+        <h2>📞 Call {{ c.name.split(' ')[0] }}</h2>
+        <p class="muted small">This will be call <b>#{{ c.call_count + 1 }}</b>. Press start when you dial — the timer, recording and live transcript start together.</p>
+      </div>
+      <div class="console-btns">
+        <button class="btn start" type="button" data-call-start>{{ ui.icon('mic', 18) }} Start call</button>
+        <select id="speech-lang" title="Transcript language">
+          <option value="hi-IN">Transcript: Hindi</option>
+          <option value="en-IN">Transcript: English (India)</option>
+          <option value="gu-IN">Transcript: Gujarati</option>
+          <option value="mr-IN">Transcript: Marathi</option>
+        </select>
+      </div>
+      <div class="console-quick">
+        <span class="muted small">Didn't connect?</span>
+        <form method="post" action="{{ url_for('lead_call', lead_id=c.id) }}" class="quick">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          {% for r, m in RETRY_MINUTES.items() %}
+            <button class="btn small ghost" name="result" value="{{ r }}" title="Retry in {{ m // 60 }} hr">{{ r }}</button>
+          {% endfor %}
+        </form>
+        <button class="link small" type="button" data-note-only>✏️ Add a note without calling</button>
+      </div>
+    </div>
+    <div class="console-live" hidden>
+      <div class="live-top">
+        <span class="rec-dot"></span><span class="live-status" data-status>Recording…</span>
+        <span class="timer" data-timer>00:00</span>
+        <button class="btn stop" type="button" data-call-stop>■ Stop</button>
+      </div>
+      <div class="transcript-live" data-transcript><p class="muted small">Live transcript will appear here (Chrome / Edge).</p></div>
+    </div>
+    <div class="console-done" hidden>
+      <div class="live-top"><b>Call ended · <span data-final-time></span></b><span class="grow"></span><audio controls data-preview></audio></div>
+    </div>
+  </section>
+
+  {# ===================== OUTCOME FORM ===================== #}
+  <form method="post" action="{{ url_for('lead_call', lead_id=c.id) }}" class="card outcome" id="call-form" enctype="multipart/form-data" {{ 'hidden' }}>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="duration_sec" value="0">
+    <input type="hidden" name="transcript" value="">
+    <input type="hidden" name="mode" value="call">
+    <h2 data-form-title>What happened on the call?</h2>
+
+    <div class="field" data-only-call>
+      <span class="field-label">Call result</span>
+      <div class="chips-input">
+        {% for r in CALL_RESULTS %}
+          <label class="chip-opt res-{{ r|slug }}"><input type="radio" name="result" value="{{ r }}" {{ 'checked' if loop.first }}><span>{{ r }}</span></label>
+        {% endfor %}
+      </div>
+      <p class="hint" data-retry-hint hidden></p>
+    </div>
+
+    <div data-connected>
+      <div class="field">
+        <span class="field-label">Lead temperature</span>
+        <div class="chips-input">
+          {% for t in TEMPERATURES %}
+            <label class="chip-opt temp-opt t-{{ t|slug }}"><input type="radio" name="temperature" value="{{ t }}" {{ 'checked' if c.temperature == t }}><span>{{ ui.TEMP_ICONS[t] }} {{ t }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="field">
+        <span class="field-label">Budget</span>
+        <div class="chips-input">
+          {% for b in BUDGETS %}
+            <label class="chip-opt"><input type="radio" name="budget" value="{{ b }}" {{ 'checked' if c.budget == b }}><span>{{ b }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="field yn-grid">
+        {% for f, (label, ic) in FLAGS.items() %}
+          <div class="yn">
+            <span>{{ ic }} {{ label }}?</span>
+            <div class="seg-toggle">
+              <label><input type="radio" name="{{ f }}" value="1" {{ 'checked' if c[f] == 1 }}><span>Yes</span></label>
+              <label><input type="radio" name="{{ f }}" value="0" {{ 'checked' if c[f] == 0 }}><span>No</span></label>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      <div class="row2">
+        <label>City <input name="city" value="{{ c.city or '' }}" placeholder="City / town"></label>
+        <label>Location type
+          <select name="location_type"><option value="">—</option>
+            {% for t in LOCATION_TYPES %}<option {{ 'selected' if c.location_type == t }}>{{ t }}</option>{% endfor %}</select>
+        </label>
+      </div>
+    </div>
+
+    <label class="field">What was discussed?
+      <textarea name="summary" rows="3" placeholder="Short summary in your own words — what they want, worries, promises made…"></textarea>
+    </label>
+
+    <div data-connected>
+      <div class="field">
+        <span class="field-label">Lead status after this call</span>
+        <div class="chips-input status-opts">
+          {% if c.phase == 'stage1' %}
+            {% for s in STAGE1_STATUSES %}<label class="chip-opt"><input type="radio" name="status" value="{{ s }}" {{ 'checked' if c.status == s or (loop.first and c.status not in STAGE1_STATUSES) }}><span>{{ s }}</span></label>{% endfor %}
+            <label class="chip-opt go"><input type="radio" name="status" value="__transfer"><span>➜ Transfer to Closing Team</span></label>
+            <label class="chip-opt stop"><input type="radio" name="status" value="__lost"><span>✕ Not interested – close</span></label>
+          {% elif c.phase == 'stage2' %}
+            {% for s in STAGE2_STATUSES %}<label class="chip-opt"><input type="radio" name="status" value="{{ s }}" {{ 'checked' if c.status == s }}><span>{{ s }}</span></label>{% endfor %}
+            <label class="chip-opt go"><input type="radio" name="status" value="__won"><span>🎉 Converted!</span></label>
+            <label class="chip-opt stop"><input type="radio" name="status" value="__lost"><span>✕ Lost</span></label>
+          {% else %}
+            <span class="muted small">{{ PHASES[c.phase] }} — status stays the same.</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="sub-panel" data-show-for="__transfer" hidden>
+        <label>Handover note for the closer <span class="muted">(what they want, location, budget, best time to call, worries)</span>
+          <textarea name="transfer_note" rows="3"></textarea></label>
+        <p class="hint">Transfer only qualified leads: Hot or better, location (or a clear plan), a workable budget, and a meeting agreed. See the <a href="{{ url_for('sop') }}#closing_call" target="_blank">SOP</a>.</p>
+      </div>
+      <div class="sub-panel won" data-show-for="__won" hidden>
+        <div class="row2">
+          <label>Franchise model
+            <select name="deal_model" data-deal-model>
+              {% for m, price in FRANCHISE_MODELS.items() %}<option value="{{ m }}" data-price="{{ price or '' }}">{{ m }}</option>{% endfor %}
+            </select></label>
+          <label>Deal amount (₹)<input name="deal_value" inputmode="numeric" data-deal-value value="300000"></label>
+        </div>
+        <div class="row3">
+          <label>Booking amount received (₹)<input name="booking_amount" inputmode="numeric" placeholder="0"></label>
+          <label>Mode<select name="booking_mode"><option value="">—</option>{% for m in PAYMENT_MODES %}<option>{{ m }}</option>{% endfor %}</select></label>
+          <label>Next payment due<input type="date" name="payment_due_on"></label>
+        </div>
+      </div>
+      <div class="sub-panel" data-show-for="__lost" hidden>
+        <label>Reason <input name="lost_reason" placeholder="e.g. no budget, chose another business…"></label>
+      </div>
+    </div>
+
+    <div class="field next-step" data-next>
+      <span class="field-label">Next step &amp; alert</span>
+      <div class="chips-input">
+        {% for a in NEXT_ACTIONS %}<label class="chip-opt"><input type="radio" name="next_type" value="{{ a }}" {{ 'checked' if loop.first }}><span>{{ a }}</span></label>{% endfor %}
+      </div>
+      <div class="row3">
+        <label>Date <input type="date" name="next_date" id="next_date"></label>
+        <label>Time <input type="time" name="next_time" id="next_time" value="11:00"></label>
+        <label>Note for the alert <input name="next_note" placeholder="e.g. Send brochure first"></label>
+      </div>
+      <div class="quick-dates">
+        <button type="button" class="btn small ghost" data-quick="2h">In 2 hours</button>
+        <button type="button" class="btn small ghost" data-quick="eve">This evening 6 PM</button>
+        <button type="button" class="btn small ghost" data-quick="tom">Tomorrow 11 AM</button>
+        <button type="button" class="btn small ghost" data-quick="3d">In 3 days</button>
+        <button type="button" class="btn small ghost" data-quick="7d">Next week</button>
+        <button type="button" class="btn small ghost" data-quick="clear">No next step</button>
+      </div>
+    </div>
+
+    <div class="form-foot">
+      <span class="muted small" data-save-status></span>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
+      <button class="btn primary big" data-save>Save call</button>
+    </div>
+  </form>
+  {% endif %}
+
+  {# ===================== PARTNER / PAYMENTS ===================== #}
+  {% if c.phase == 'won' %}
+  {% set ps = payment_status(c) %}
+  {% set balance = (c.deal_value or 0) - (c.paid or 0) %}
+  <section class="card partner" id="payments">
+    <div class="card-head"><h2>🎉 Franchise partner</h2><span class="chip pay-{{ ps|slug }}">{{ ps }}</span></div>
+    <div class="pay-summary">
+      {{ ui.ring(pct(c.paid, c.deal_value), 'paid', 116, 'var(--green)') }}
+      <div class="pay-nums">
+        <div><span>Deal</span><b>{{ c.deal_value|inr }}</b><small>{{ c.deal_model }}</small></div>
+        <div><span>Received</span><b class="good">{{ c.paid|inr }}</b></div>
+        <div><span>Balance</span><b class="{{ 'bad' if balance > 0 }}">{{ [balance, 0]|max|inr }}</b>
+          {% if c.payment_due_on and balance > 0 %}<small class="{{ 'bad' if c.payment_due_on < today }}">due {{ c.payment_due_on|nicedate }}</small>{% endif %}</div>
+        <div><span>Converted</span><b>{{ c.converted_at|nicedate }}</b><small>by {{ c.s2_name or '—' }}</small></div>
+      </div>
+    </div>
+
+    <table class="tbl">
+      <thead><tr><th>Date</th><th>Amount</th><th>Mode</th><th>Reference / note</th><th>By</th>{% if admin %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for p in payments %}
+        <tr><td>{{ p.paid_on|nicedate }}</td><td><b>{{ p.amount|inr }}</b></td><td>{{ p.mode or '' }}</td>
+          <td class="small">{{ p.reference or '' }}{% if p.note %} <span class="muted">{{ p.note }}</span>{% endif %}</td><td class="small">{{ p.user_name or '' }}</td>
+          {% if admin %}<td><form method="post" action="{{ url_for('payment_delete', pid=p.id) }}" data-confirm="Remove this payment entry?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link danger small">Remove</button></form></td>{% endif %}</tr>
+      {% else %}<tr><td colspan="6" class="muted center">No payments recorded yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    {% if can_manage_money(c) %}
+    <details class="mt" {{ 'open' if not payments }}>
+      <summary class="btn">+ Record a payment</summary>
+      <form method="post" action="{{ url_for('payment_add', lead_id=c.id) }}" class="pay-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="row3">
+          <label>Amount (₹)<input name="amount" inputmode="numeric" required placeholder="{{ [balance, 0]|max }}"></label>
+          <label>Paid on<input type="date" name="paid_on" value="{{ today }}"></label>
+          <label>Mode<select name="mode">{% for m in PAYMENT_MODES %}<option>{{ m }}</option>{% endfor %}</select></label>
+        </div>
+        <div class="row3">
+          <label>Reference / UTR<input name="reference"></label>
+          <label>Note<input name="note" placeholder="e.g. 2nd instalment"></label>
+          <label>Next payment due<input type="date" name="next_due" value="{{ c.payment_due_on or '' }}"></label>
+        </div>
+        <button class="btn primary">Save payment</button>
+      </form>
+    </details>
+    <details class="mt">
+      <summary class="link small">Edit deal amount / model</summary>
+      <form method="post" action="{{ url_for('deal_update', lead_id=c.id) }}" class="row3 mt-s">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <label>Model<select name="deal_model">{% for m in FRANCHISE_MODELS %}<option {{ 'selected' if c.deal_model == m }}>{{ m }}</option>{% endfor %}</select></label>
+        <label>Deal amount (₹)<input name="deal_value" value="{{ c.deal_value }}" inputmode="numeric"></label>
+        <label>Payment due<input type="date" name="payment_due_on" value="{{ c.payment_due_on or '' }}"></label>
+        <button class="btn">Save</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+
+  <section class="card" id="setup">
+    {% set done_n = checklist|length %}
+    <div class="card-head"><h2>🛠 Centre setup</h2><span class="muted small">{{ done_n }} / {{ SETUP_CHECKLIST|length }} done</span></div>
+    {{ ui.bar(pct(done_n, SETUP_CHECKLIST|length), 'green') }}
+    <form method="post" action="{{ url_for('checklist_update', lead_id=c.id) }}" class="checklist">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      {% for key, label in SETUP_CHECKLIST %}
+        <label class="check-item {{ 'done' if key in checklist }}"><input type="checkbox" name="done" value="{{ key }}" {{ 'checked' if key in checklist }} {{ 'disabled' if not can_manage_money(c) }}> {{ label }}</label>
+      {% endfor %}
+      {% if can_manage_money(c) %}<button class="btn small">Save checklist</button>{% endif %}
+    </form>
+  </section>
+  {% endif %}
+
+  {# ===================== TIMELINE ===================== #}
+  <section class="card" data-tour="history">
+    <div class="card-head"><h2>Conversation history</h2><span class="muted small">{{ stats.calls }} calls · newest first</span></div>
+    <ol class="timeline">
+    {% for kind, h in timeline %}
+      {% if kind == 'call' %}
+      <li class="tl call res-{{ h.result|slug }}">
+        <span class="tl-icon">{{ '📝' if h.result == 'Note' else '📞' }}</span>
+        <div class="tl-body">
+          <div class="tl-head">
+            <b>{% if h.result == 'Note' %}Note{% else %}Call #{{ h.attempt_no or '?' }} · {{ h.result }}{% endif %}</b>
+            {% if h.duration_sec %}<span class="chip tiny">{{ ui.icon('clock', 11) }} {{ h.duration_sec|dur }}</span>{% endif %}
+            {% if h.status_after and h.status_after != h.status_before %}<span class="chip tiny plum">{{ h.status_before }} → {{ h.status_after }}</span>{% endif %}
+            {% if h.temperature %}{{ ui.temp_chip(h.temperature) }}{% endif %}
+            <span class="grow"></span>
+            <span class="tiny muted">{{ h.user_name or '—' }}{% if h.user_role %} ({{ ROLES.get(h.user_role) }}){% endif %} · {{ h.created_at|nicedt }}</span>
+          </div>
+          {% if h.summary %}<p>{{ h.summary }}</p>{% endif %}
+          {% if h.next_action_at %}<div class="small muted">↳ Next: {{ h.next_action_type }} · {{ h.next_action_at|nicedt }}</div>{% endif %}
+          {% if h.recording %}<audio controls preload="none" src="{{ url_for('recording', call_id=h.id) }}"></audio>{% endif %}
+          {% set segs = h.transcript|fromjson %}
+          {% if segs %}
+            <details class="transcript"><summary>Transcript · {{ segs|length }} lines</summary>
+              <ul>{% for s in segs %}<li><span class="ts">{{ s.t|mmss }}</span> {{ s.text }}</li>{% endfor %}</ul>
+              <a class="tr-open" href="{{ url_for('call_transcript', call_id=h.id) }}">📝 Open full transcript →</a>
+            </details>
+          {% endif %}
+          {% if admin %}<form method="post" action="{{ url_for('call_delete', call_id=h.id) }}" class="tl-del" data-confirm="Delete this entry and its recording?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link danger tiny">delete</button></form>{% endif %}
+        </div>
+      </li>
+      {% else %}
+      <li class="tl tl-act k-{{ h.kind }}">
+        <span class="tl-icon">{{ {'transfer':'🤝','won':'🎉','lost':'✕','payment':'💰','allot':'👤','assign2':'🎯','created':'✨','setup':'🛠','deal':'📄','phase':'↺','edit':'✏️'}.get(h.kind, '•') }}</span>
+        <div class="tl-body"><div class="tl-head"><span>{{ h.text }}</span><span class="grow"></span><span class="tiny muted">{{ h.user_name or 'System' }} · {{ h.created_at|nicedt }}</span></div></div>
+      </li>
+      {% endif %}
+    {% else %}
+      <li class="muted">No calls yet. Make the first one!</li>
+    {% endfor %}
+    </ol>
+  </section>
+</div>
+
+{# ===================== SIDE COLUMN ===================== #}
+<aside>
+  <section class="card">
+    <h3>Details</h3>
+    <dl class="kv">
+      <dt>First Impression</dt><dd>{{ c.s1_name or '—' }}</dd>
+      <dt>Closer</dt><dd>{{ c.s2_name or '—' }}</dd>
+      <dt>Email</dt><dd>{{ c.email or '—' }}</dd>
+      <dt>Added</dt><dd>{{ c.created_at|nicedate }}</dd>
+      <dt>Allotted</dt><dd>{{ c.allotted_at|nicedt if c.allotted_at else '—' }}</dd>
+      <dt>Last call</dt><dd>{{ c.last_call_at|nicedt if c.last_call_at else 'never' }}{% if c.last_result %} · {{ c.last_result }}{% endif %}</dd>
+    </dl>
+    {% if c.notes %}<h3 class="mt">Notes</h3><p class="small pre">{{ c.notes }}</p>{% endif %}
+  </section>
+
+  {% if field or (can_field and field_team) %}
+  <section class="card" id="field">
+    <h3>🤝 Field meetings</h3>
+    {% for m in field %}
+      <a class="fm-mini st-{{ m.status }}" href="{{ url_for('field_meeting', mid=m.id) }}">
+        <b>{{ m.kind }}</b> · {{ m.scheduled_at|nicedt }}<br>
+        <span class="tiny muted">{{ m.field_name }} · {{ {'scheduled':'⏳ scheduled','met':'✓ met','not_met':'not available','rescheduled':'rescheduled','cancelled':'cancelled'}[m.status] }}{% if m.next_step %} · {{ m.next_step }}{% endif %}</span>
+      </a>
+    {% endfor %}
+    {% if can_field and field_team %}
+    <details class="mt-s" {{ 'open' if not field }}>
+      <summary class="small"><b>＋ Book a field meeting</b></summary>
+      <form method="post" action="{{ url_for('field_book', lead_id=c.id) }}" class="stack mt-s">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <label>Field person<select name="field_user_id" required>{% for t in field_team %}<option value="{{ t.id }}">{{ t.full_name }} · {{ t.upcoming }} upcoming</option>{% endfor %}</select></label>
+        <label>Type<select name="kind">{% for k in FIELD_KINDS %}<option>{{ k }}</option>{% endfor %}</select></label>
+        <div class="row2"><label>Date<input type="date" name="date" min="{{ today }}" required></label><label>Time<input type="time" name="time" value="11:00" required></label></div>
+        <label>Place<input name="place" maxlength="300" placeholder="{{ c.city or 'Address / landmark' }}"></label>
+        <label>Brief for the field person<textarea name="brief" rows="3" placeholder="What to check, what was promised, who to meet…"></textarea></label>
+        <button class="btn primary small">Book meeting</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if act %}
+  <section class="card tips">
+    <h3>📋 Call checklist</h3>
+    <ol class="small">
+      <li>Greet: name + Divyanubhuti</li>
+      <li>“Is this a good time?”</li>
+      <li>Say the call is recorded for quality</li>
+      <li>Ask: city · location · footfall · budget · funds · VR/station</li>
+      <li>Never promise earnings</li>
+      <li>Fix the next step with date &amp; time</li>
+    </ol>
+    <a class="small" href="{{ url_for('sop') }}" target="_blank">Open full script &amp; SOP →</a>
+  </section>
+  {% endif %}
+
+  {% if admin %}
+  <section class="card admin-box">
+    <h3>Admin controls</h3>
+    <form method="post" action="{{ url_for('lead_admin', lead_id=c.id) }}" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="assign1">
+      <label>First Impression owner
+        <select name="user_id"><option value="">— nobody —</option>
+          {% for u in stage1_team %}<option value="{{ u.id }}" {{ 'selected' if c.stage1_owner_id == u.id }}>{{ u.full_name }}</option>{% endfor %}</select></label>
+      <button class="btn small">Save allotment</button>
+    </form>
+    <form method="post" action="{{ url_for('lead_admin', lead_id=c.id) }}" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="assign2">
+      <label>Closer (Closing Team)
+        <select name="user_id"><option value="">— choose —</option>
+          {% for u in stage2_team %}<option value="{{ u.id }}" {{ 'selected' if c.stage2_owner_id == u.id }}>{{ u.full_name }}</option>{% endfor %}</select></label>
+      <button class="btn small">{{ 'Change closer' if c.stage2_owner_id else 'Send to closer' }}</button>
+    </form>
+    <div class="btn-row">
+      {% if c.phase in ('transfer','stage2') %}
+      <form method="post" action="{{ url_for('lead_admin', lead_id=c.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="send_back"><button class="btn small ghost">↺ Back to First Impression</button></form>
+      {% endif %}
+      {% if c.phase == 'lost' %}
+      <form method="post" action="{{ url_for('lead_admin', lead_id=c.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reopen"><button class="btn small">↺ Reopen</button></form>
+      {% endif %}
+      <form method="post" action="{{ url_for('lead_admin', lead_id=c.id) }}" data-confirm="Delete {{ c.name }} with all calls, recordings and payments? This cannot be undone."><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><button class="btn small danger">Delete lead</button></form>
+    </div>
+  </section>
+  {% endif %}
+</aside>
+</div>
+{% endblock %}

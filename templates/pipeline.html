@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Pipeline{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Pipeline</h1>
+    <p class="muted">{% if me.role == 'stage1' %}Your leads from first call to conversion — see what happened after you transferred them.{% else %}Every open lead by stage. Open a card for its full history.{% endif %}</p>
+  </div>
+  {% if me.role != 'stage1' %}
+  <form method="get"><select name="who" data-autosubmit>
+    <option value="">Whole team</option>
+    {% for u in all_team %}<option value="{{ u.id }}" {{ 'selected' if who == u.id|string }}>{{ u.full_name }}</option>{% endfor %}
+  </select></form>
+  {% endif %}
+</div>
+
+<div class="stage-strip">
+  {% set mx = namespace(v=1) %}{% for col in board %}{% if col.cards|length > mx.v %}{% set mx.v = col.cards|length %}{% endif %}{% endfor %}
+  {% for col in board %}
+    <a href="#col-{{ loop.index }}" class="stage-step ph-{{ col.phase }}">
+      <b>{{ col.cards|length }}</b><span>{{ col.title }}</span>
+      <i style="height:{{ (col.cards|length / mx.v * 100)|round }}%"></i>
+    </a>
+  {% endfor %}
+  <span class="stage-step lost"><b>{{ lost }}</b><span>Closed</span></span>
+</div>
+
+<div class="board">
+{% for col in board %}
+  <div class="col ph-{{ col.phase }}" id="col-{{ loop.index }}">
+    <div class="col-head"><b>{{ col.title }}</b><span class="count-pill">{{ col.cards|length }}</span>{% if col.value %}<span class="small muted">{{ col.value|lakh }}</span>{% endif %}</div>
+    <div class="col-body">
+      {% for c in col.cards[:60] %}
+        <a class="kcard t-border-{{ (c.temperature or 'none')|slug }} {{ 'mine' if c.stage1_owner_id == me.id or c.stage2_owner_id == me.id }}" href="{{ url_for('lead_detail', lead_id=c.id) }}">
+          <b>{{ c.name }}</b>
+          <span class="small muted">{{ c.city or '—' }}{% if c.budget %} · {{ c.budget }}{% endif %}</span>
+          <span class="kmeta">{{ ui.temp_chip(c.temperature) }} <span class="tiny">📞 {{ c.call_count }}</span></span>
+          <span class="tiny muted">{{ c.s2_name or c.s1_name or 'Unallotted' }}{% if c.next_action_at and c.phase in ('stage1','stage2') %} · ⏰ {{ c.next_action_at|nicedt }}{% endif %}</span>
+          {% if c.phase == 'won' %}<span class="chip tiny pay-{{ payment_status(c)|slug }}">{{ payment_status(c) }}</span>{% endif %}
+        </a>
+      {% else %}<p class="muted tiny center">Empty</p>{% endfor %}
+      {% if col.cards|length > 60 %}<p class="tiny muted center">+{{ col.cards|length - 60 }} more</p>{% endif %}
+    </div>
+  </div>
+{% endfor %}
+</div>
+{% endblock %}

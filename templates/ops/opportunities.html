@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_opp.html" as op with context %}
+{% block title %}Business opportunities{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Business development</span><h1>Business opportunities</h1>
+  <p class="muted">Tenders, immersive domes, immersive rooms and special requests: who the client is, what it's worth, every meeting and the next step.</p></div>
+  <div class="head-actions">
+    <a class="btn" href="{{ url_for('ops.opp_meetings') }}" data-tour="opp-meetings">{{ ui.icon('clock', 16) }} Meetings</a>
+    <a class="btn" href="{{ url_for('ops.opp_export') }}">{{ ui.icon('download', 16) }} Excel</a>
+    <a class="btn primary" href="{{ url_for('ops.opp_new', kind=kind or None) }}" data-tour="opp-add">{{ ui.icon('plus', 16) }} Add opportunity</a>
+  </div>
+</div>
+
+<div class="kpis" data-tour="opp-kpis">
+  <div class="kpi brand"><div class="kpi-top"><span class="kpi-ic">💼</span><span class="kpi-label">Open</span></div>
+    <div class="kpi-value">{{ k.open_n }}</div><div class="kpi-sub">worth {{ k.open_value|inr }}</div></div>
+  <div class="kpi green"><div class="kpi-top"><span class="kpi-ic">🏆</span><span class="kpi-label">Won</span></div>
+    <div class="kpi-value">{{ k.won_n }}</div><div class="kpi-sub">{{ k.won_value|inr }} · {{ k.lost_n }} lost</div></div>
+  <a class="kpi plum" href="{{ url_for('ops.opp_meetings') }}"><div class="kpi-top"><span class="kpi-ic">📅</span><span class="kpi-label">Meetings</span></div>
+    <div class="kpi-value">{{ k.meet_n }}</div><div class="kpi-sub">planned in the next 7 days</div></a>
+  <a class="kpi {{ 'red' if k.due_n else 'gold' }}" href="{{ url_for('ops.opportunities', sort='deadline') }}"><div class="kpi-top"><span class="kpi-ic">⏳</span><span class="kpi-label">Deadlines</span></div>
+    <div class="kpi-value">{{ k.due_n }}</div><div class="kpi-sub">in the next 14 days</div></a>
+</div>
+
+<div class="opp-types" data-tour="opp-types">
+  {% for key, label in OPP_KINDS.items() %}
+  <a class="opp-type {{ 'on' if kind == key }}" href="{{ url_for('ops.opportunities', kind=key if kind != key else None) }}">
+    <span class="opp-type-ic">{{ OPP_ICONS[key] }}</span><span><b>{{ label }}</b><small>{{ kind_counts.get(key, 0) }} open</small></span>
+  </a>
+  {% endfor %}
+</div>
+
+<form method="get" class="filters">
+  {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+  <input name="q" value="{{ q }}" placeholder="Search title, client, contact, city, tender no.">
+  <select name="stage" data-autosubmit>
+    <option value="open" {{ 'selected' if stage == 'open' }}>All open</option>
+    {% for s, label in OPP_STAGES.items() %}<option value="{{ s }}" {{ 'selected' if stage == s }}>{{ label }}</option>{% endfor %}
+    <option value="all" {{ 'selected' if stage == 'all' }}>Everything</option>
+  </select>
+  <select name="owner" data-autosubmit><option value="">Anyone</option>{% for w in owners %}<option value="{{ w.id }}" {{ 'selected' if owner == w.id }}>{{ w.full_name }}</option>{% endfor %}</select>
+  <select name="sort" data-autosubmit>
+    <option value="">Recently updated</option>
+    <option value="deadline" {{ 'selected' if sort == 'deadline' }}>Deadline first</option>
+    <option value="next" {{ 'selected' if sort == 'next' }}>Next step first</option>
+    <option value="value" {{ 'selected' if sort == 'value' }}>Highest value</option>
+  </select>
+  <button class="btn">Filter</button>
+</form>
+
+<div class="grid g-team">
+  <section class="card flush" data-tour="opp-list">
+    {% if rows %}
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Opportunity</th><th>Stage</th><th class="num">Value</th><th>Deadline</th><th>Next</th><th>Meetings</th><th>Owner</th></tr></thead>
+      <tbody>{% for o in rows %}
+        {% set late = o.deadline and o.deadline < today and o.stage in ('new','contacted','meeting','proposal','negotiation') %}
+        <tr class="{{ 'row-over' if late }}">
+          <td><a href="{{ url_for('ops.opportunity', oid=o.id) }}"><b>{{ OPP_ICONS.get(o.kind) }} {{ o.title }}</b></a>{% if o.priority == 'high' %} <span class="chip tiny red-chip">High</span>{% endif %}
+            <div class="tiny muted">{{ OPP_KINDS.get(o.kind) }}{% if o.organisation %} · {{ o.organisation }}{% endif %}{% if o.city %} · {{ o.city }}{% endif %}</div></td>
+          <td>{{ op.stage(o.stage) }}</td>
+          <td class="num">{{ o.value|inr if o.value else '—' }}</td>
+          <td class="small">{% if o.deadline %}<span class="{{ 'bad' if late }}">{{ o.deadline|nicedate }}</span>{% else %}—{% endif %}</td>
+          <td class="small">{% if o.next_meet %}📅 {{ o.next_meet|nicedt }}{% elif o.next_step %}{{ o.next_step }}{% if o.next_at %}<div class="tiny {{ 'bad' if o.next_at < now else 'muted' }}">{{ o.next_at|nicedt }}</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="small">{{ o.n_met }}{% if o.last_met %}<div class="tiny muted">last {{ o.last_met|nicedate }}</div>{% endif %}</td>
+          <td class="small">{{ o.owner_name or '—' }}</td>
+        </tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% else %}
+    <div class="empty">
+      <p>No opportunities here yet.</p>
+      <a class="btn primary" href="{{ url_for('ops.opp_new', kind=kind or None) }}">{{ ui.icon('plus', 16) }} Add the first one</a>
+    </div>
+    {% endif %}
+  </section>
+  <aside>
+    <section class="card" data-tour="opp-upcoming">
+      <div class="card-head"><h2>📅 Coming up</h2><a class="small" href="{{ url_for('ops.opp_meetings') }}">All meetings →</a></div>
+      {% for m in meetings %}
+        <a class="mini-row" href="{{ url_for('ops.opportunity', oid=m.opp_id) }}#meetings">
+          <span class="date-tile {{ 'red' if m.meet_at < now }}"><b>{{ m.meet_at[8:10] }}</b><small>{{ (m.meet_at|nicedate).split(' ')[1] }}</small></span>
+          <span class="grow"><b>{{ m.title }}</b><span class="tiny muted opp-sub">{{ m.meet_at[11:16] }}{% if m.with_whom %} · {{ m.with_whom }}{% endif %}{% if m.mode %} · {{ m.mode }}{% endif %}</span></span>
+        </a>
+      {% else %}<p class="muted small">No meetings planned. Open an opportunity and press <b>Plan a meeting</b>.</p>{% endfor %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

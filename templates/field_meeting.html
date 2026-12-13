@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ m.kind }} · {{ c.name }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('field_home') if me.role == 'stage3' else url_for('lead_detail', lead_id=c.id) }}">← {{ 'My meetings' if me.role == 'stage3' else c.name }}</a>
+<section class="lead-hero">
+  <div class="lh-main">
+    <span class="eyebrow">{{ m.kind }} · {{ m.scheduled_at|nicedt }}</span>
+    <h1>{{ c.name }}</h1>
+    <p class="muted">{% if c.city %}{{ c.city }}{% if c.state %}, {{ c.state }}{% endif %} · {% endif %}booked by {{ m.booked_by or '—' }} for {{ m.field_name }}</p>
+    <div class="head-actions">
+      <a class="btn primary" href="tel:{{ c.phone }}">{{ ui.icon('phone', 16) }} {{ c.phone }}</a>
+      <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/91{{ c.phone }}">{{ ui.icon('whatsapp', 16) }} WhatsApp</a>
+      {% if m.place %}<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query={{ m.place|urlencode }}">📍 Open in Maps</a>{% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="grid g-detail">
+  <div>
+    {% if m.brief %}<section class="card"><h3>Brief from the closer</h3><p class="pre">{{ m.brief }}</p></section>{% endif %}
+
+    {% if can_record %}
+    {% if mine %}
+    <section class="card checkin {{ 'done' if m.checkin_at }}" id="checkin" data-url="{{ url_for('field_meeting', mid=m.id) }}">
+      <div class="card-head"><h2>📍 Check in</h2>{% if m.checkin_at %}<span class="chip green">✓ {{ m.checkin_at|nicedt }}</span>{% endif %}</div>
+      <p class="small muted">When you reach the client, tap check-in. Your phone's location and the time are saved as proof of the visit.</p>
+      <button class="btn primary" type="button" id="checkin-btn">{{ 'Check in again' if m.checkin_at else 'I have reached — check in' }}</button>
+      <span class="small" id="checkin-msg"></span>
+    </section>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" class="card stack" id="outcome">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="outcome">
+      <h2>What happened?</h2>
+      <div class="pill-choice">
+        {% for k, v in outcomes.items() %}<label><input type="radio" name="status" value="{{ k }}" required {{ 'checked' if loop.first }}><span>{{ v }}</span></label>{% endfor %}
+      </div>
+      <div class="row2">
+        <label>Interest now<select name="interest"><option value="">— no change —</option>{% for t in TEMPERATURES %}<option {{ 'selected' if t == c.temperature }}>{{ t }}</option>{% endfor %}</select></label>
+        <label>Next step<select name="next_step"><option value="">—</option>{% for n in next_steps %}<option>{{ n }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="row2" id="resched">
+        <label>New date (if rescheduled)<input type="date" name="new_date" min="{{ today }}"></label>
+        <label>New time<input type="time" name="new_time"></label>
+      </div>
+      <label>Meeting notes — what did they say, location, budget, concerns?<textarea name="note" rows="5" placeholder="e.g. Met at the temple trust office. Has 12×10 ft space near the main gate, ₹5 L ready, wants Model 02. Wants to see the Ahmedabad centre first."></textarea></label>
+      <label>Photo <span class="muted small">(optional — site, space, or meeting)</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+      <button class="btn primary big">Save result &amp; send to closer</button>
+    </form>
+    {% else %}
+    <section class="card">
+      <h2>Result</h2>
+      <p><span class="chip {{ 'green' if m.status == 'met' }}">{{ outcomes.get(m.status, 'Scheduled') }}</span>{% if m.done_at %} · {{ m.done_at|nicedt }}{% endif %}{% if m.interest %} · interest: <b>{{ m.interest }}</b>{% endif %}{% if m.next_step %} · next: <b>{{ m.next_step }}</b>{% endif %}</p>
+      {% if m.outcome_note %}<p class="pre">{{ m.outcome_note }}</p>{% endif %}
+      {% if m.photo %}<a href="{{ url_for('field_photo', mid=m.id) }}" target="_blank"><img class="fm-photo" src="{{ url_for('field_photo', mid=m.id) }}" alt="Meeting photo"></a>{% endif %}
+      {% if m.status == 'scheduled' %}<p class="muted small">Waiting for {{ m.field_name }} to record the result.</p>{% endif %}
+      {% if can_cancel %}
+      <form method="post" class="inline-form" data-confirm="Cancel this meeting? {{ m.field_name }} will no longer see it as scheduled.">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="cancel">
+        <input name="reason" maxlength="300" placeholder="Reason (optional)"><button class="btn small danger">Cancel meeting</button>
+      </form>{% endif %}
+    </section>
+    {% endif %}
+    {% if m.checkin_at and not mine %}<p class="small">📍 Checked in {{ m.checkin_at|nicedt }} — <a target="_blank" rel="noopener" href="https://www.google.com/maps?q={{ m.checkin_lat }},{{ m.checkin_lng }}">see location</a> (±{{ m.checkin_acc|int }} m)</p>{% endif %}
+  </div>
+  <aside>
+    <section class="card">
+      <h3>Lead</h3>
+      <dl class="kv">
+        <dt>Interest</dt><dd>{{ c.temperature or '—' }}</dd>
+        <dt>Budget</dt><dd>{{ c.budget or '—' }}</dd>
+        <dt>Location</dt><dd>{{ c.location_type or '—' }}</dd>
+        <dt>Calls so far</dt><dd>{{ c.call_count }}</dd>
+        <dt>Closer</dt><dd>{{ c.s2_name or c.s1_name or '—' }}</dd>
+      </dl>
+    </section>
+    {% if last_calls %}
+    <section class="card"><h3>Last call notes</h3>
+      {% for x in last_calls %}<p class="small"><b>{{ x.created_at|nicedt }}</b> — {{ x.summary }}</p>{% endfor %}
+    </section>{% endif %}
+    {% if history %}
+    <section class="card"><h3>History</h3>
+      <ul class="tiny plain-list">{% for h in history %}<li><b>{{ h.created_at|nicedt }}</b> {{ h.text }}</li>{% endfor %}</ul>
+    </section>{% endif %}
+  </aside>
+</div>
+{% endblock %}

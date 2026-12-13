@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Super Admin{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Super Admin</span><h1>Namaste {{ me.full_name.split(' ')[0] }} 🙏</h1>
+  <p class="muted">Three separate areas. Each team only sees its own; you see all of them.</p></div>
+</div>
+
+<div class="ws-grid">
+  <section class="ws-card ws-bd" data-tour="ws-bd">
+    <div class="ws-head"><span class="ws-ic">📞</span><div><h2>Business development</h2><p class="muted small">Category 1 First Impression · Category 2 Closing · Category 3 Field, plus tenders &amp; opportunities</p></div></div>
+    <div class="ws-nums">
+      <div><b>{{ bd.leads }}</b><span>leads</span></div>
+      <div><b>{{ bd.calls }}</b><span>calls today</span></div>
+      <a href="{{ url_for('transfers') }}"><b class="{{ 'neg' if bd.transfer }}">{{ bd.transfer }}</b><span>transfers waiting</span></a>
+      <a href="{{ url_for('ops.opportunities') }}"><b>{{ bd.opps }}</b><span>open opportunities</span></a>
+    </div>
+    {% if bd.unassigned %}<a class="act warn" href="{{ url_for('leads', view='unassigned') }}"><b>{{ bd.unassigned }}</b> leads waiting to be allotted <span>Allot →</span></a>{% endif %}
+    <div class="ws-links">
+      <a class="btn primary" href="{{ url_for('home') }}">Open Business development →</a>
+      <a class="btn small" href="{{ url_for('leads') }}">All leads</a>
+      <a class="btn small" href="{{ url_for('import_leads') }}">Import leads</a>
+      <a class="btn small" href="{{ url_for('ops.opportunities') }}">Opportunities</a>
+      <a class="btn small" href="{{ url_for('reports') }}">Call reports</a>
+    </div>
+  </section>
+
+  <section class="ws-card ws-ops" data-tour="ws-ops">
+    <div class="ws-head"><span class="ws-ic">📍</span><div><h2>Operations</h2><p class="muted small">Central team · Supervisors · Franchise owners · Station staff</p></div></div>
+    <div class="ws-nums">
+      <div><b>{{ ops_n.open }} / {{ ops_n.stations }}</b><span>stations open</span></div>
+      <a href="{{ url_for('ops.payments') }}"><b class="{{ 'neg' if ops_n.approvals }}">{{ ops_n.approvals }}</b><span>payments to approve</span></a>
+      <a href="{{ url_for('ops.tickets') }}"><b>{{ ops_n.tickets }}</b><span>open tickets</span></a>
+      <a href="{{ url_for('ops.agreements', status='uploaded') }}"><b>{{ ops_n.docs }}</b><span>documents to verify</span></a>
+    </div>
+    <div class="ws-links">
+      <a class="btn primary" href="{{ url_for('ops.home') }}">Open Operations →</a>
+      <a class="btn small" href="{{ url_for('ops.station_list') }}">Stations</a>
+      <a class="btn small" href="{{ url_for('ops.people') }}">Franchise &amp; staff</a>
+      <a class="btn small" href="{{ url_for('ops.reports') }}">Ops reports</a>
+    </div>
+  </section>
+
+  <section class="ws-card ws-admin" data-tour="ws-admin">
+    <div class="ws-head"><span class="ws-ic">🛡️</span><div><h2>Super Admin</h2><p class="muted small">Logins for every team, security, backups and settings</p></div></div>
+    <div class="ws-nums">
+      <a href="{{ url_for('ops.people') }}"><b>{{ adm.people.ops }}</b><span>Operations logins</span></a>
+      <a href="{{ url_for('team') }}"><b>{{ adm.people.bd }}</b><span>Business dev. logins</span></a>
+      <a href="{{ url_for('security_log') }}"><b class="{{ 'neg' if adm.failed > 5 }}">{{ adm.failed }}</b><span>failed logins · 7 days</span></a>
+      <a href="{{ url_for('backups') }}"><b>{{ '✓' if adm.backup else '!' }}</b><span>{{ 'last backup ' ~ adm.backup if adm.backup else 'no backup yet' }}</span></a>
+    </div>
+    <div class="ws-links">
+      <a class="btn small" href="{{ url_for('team') }}">Business dev. team &amp; logins</a>
+      <a class="btn small" href="{{ url_for('ops.people') }}">Operations people &amp; logins</a>
+      <a class="btn small" href="{{ url_for('security_log') }}">Security log</a>
+      <a class="btn small" href="{{ url_for('backups') }}">Backups</a>
+      <a class="btn small" href="{{ url_for('ops.settings') }}">Ops settings</a>
+      <a class="btn small" href="{{ url_for('sop_manage') }}">Edit calling SOP</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

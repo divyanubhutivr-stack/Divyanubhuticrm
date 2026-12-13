@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Upload your documents{% endblock %}
+{% block content %}
+<section class="card narrow lock-card">
+  <div class="lock-ic">🔒</div>
+  <h1>One step before you start</h1>
+  <p class="muted">Your login unlocks as soon as these documents are uploaded. This is required for everyone working with Divya Anubhuti.</p>
+  <ul class="check-list">
+    {% for d in REQUIRED_DOCS[me.role] %}
+      <li class="{{ 'done' if d not in missing }}">{{ '✓' if d not in missing else '○' }} {{ DOC_TYPES[d] }}</li>
+    {% endfor %}
+  </ul>
+  {% if templates %}
+  <div class="tpl-box">
+    <b>Download, sign and upload:</b>
+    {% for t in templates %}<a class="btn small" href="{{ url_for('ops.template_file', tid=t.id) }}">{{ ui.icon('download', 14) }} {{ t.title }}</a>{% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="{{ url_for('ops.doc_upload', uid=me.id) }}" enctype="multipart/form-data" class="stack">
+    {{ o.csrf() }}
+    <label>Document
+      <select name="doc_type" required>
+        {% for d in missing %}<option value="{{ d }}">{{ DOC_TYPES[d] }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>File (PDF or photo, up to 15 MB)<input type="file" name="file" accept=".pdf,image/*" required>
+      <span class="hint">For Aadhaar, upload a <b>masked Aadhaar</b> (only the last 4 digits visible) — download it free from the UIDAI website / mAadhaar app.</span></label>
+    <button class="btn primary wide">Upload</button>
+  </form>
+  {% set rejected = docs|selectattr('status', 'equalto', 'rejected')|list %}
+  {% if rejected %}
+  <div class="flash error">A document was rejected: {% for d in rejected %}<b>{{ DOC_TYPES[d.doc_type] }}</b>{% if d.note %} — “{{ d.note }}”{% endif %}{{ '; ' if not loop.last }}{% endfor %}. Please upload a clear new copy.</div>
+  {% endif %}
+  <p class="tiny muted">Your documents are visible only to Divya Anubhuti's supervisors and central team{% if me.role == 'staff' %} and your franchise owner{% endif %}.</p>
+</section>
+{% endblock %}

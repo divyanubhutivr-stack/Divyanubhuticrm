@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Business development{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Business development</h1>
+    <p class="muted">Namaste {{ me.full_name }} — here is the whole business at a glance.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{{ url_for('import_leads') }}">{{ ui.icon('upload', 16) }} Import</a>
+    <a class="btn primary" href="{{ url_for('leads', view='unassigned') }}">{{ ui.icon('users', 16) }} Allot leads</a>
+  </div>
+</div>
+
+{% if k.unassigned or k.transfer or k.untrained or k.overdue %}
+<div class="action-strip">
+  {% if k.unassigned %}<a href="{{ url_for('leads', view='unassigned') }}" class="act warn"><b>{{ k.unassigned }}</b> leads waiting to be allotted <span>Allot →</span></a>{% endif %}
+  {% if k.transfer %}<a href="{{ url_for('transfers') }}" class="act hot"><b>{{ k.transfer }}</b> transfers need a closer <span>Assign →</span></a>{% endif %}
+  {% if k.overdue %}<a href="{{ url_for('leads', view='due') }}" class="act red"><b>{{ k.overdue }}</b> follow-ups overdue across the team <span>See →</span></a>{% endif %}
+  {% if k.untrained %}<a href="{{ url_for('team') }}" class="act plum"><b>{{ k.untrained }}</b> callers still in training <span>Team →</span></a>{% endif %}
+</div>
+{% endif %}
+
+<div class="kpis">
+  {{ ui.kpi('Total leads', k.total, '+' ~ k.new_today ~ ' added today', '', url_for('leads'), 'list') }}
+  {{ ui.kpi('Calls today', k.calls_today, k.reached_today ~ ' reached · ' ~ (k.talk_today|dur) ~ ' talk', 'brand', url_for('reports'), 'phone') }}
+  {{ ui.kpi('In closing', k.in_closing, k.transfer ~ ' awaiting a closer', 'plum', url_for('pipeline'), 'columns') }}
+  {{ ui.kpi('Partners converted', k.won, 'franchise centres sold', 'green', url_for('partners'), 'check') }}
+  {{ ui.kpi('Collected', money.paid|lakh, (month_paid|lakh) ~ ' this month', 'gold', url_for('partners'), 'rupee') }}
+  {{ ui.kpi('Pending', ((money.deal or 0) - (money.paid or 0))|lakh, 'of ' ~ (money.deal|lakh) ~ ' booked', 'red', url_for('partners', show='Partially paid'), 'clock') }}
+</div>
+
+<div class="grid g-3-2">
+  <section class="card" data-tour="funnel">
+    <div class="card-head"><h2>Sales funnel</h2><span class="muted small">all time</span></div>
+    <div class="funnel">
+      {% set top = funnel[0][1] or 1 %}
+      {% for label, value in funnel %}
+        <div class="f-row">
+          <span class="f-label">{{ label }}</span>
+          <div class="f-bar-wrap"><div class="f-bar f{{ loop.index }}" style="width:{{ [value / top * 100, 6]|max }}%"><b>{{ value }}</b></div></div>
+          <span class="f-conv">{% if not loop.first %}{% set prev = funnel[loop.index0 - 1][1] %}{{ pct(value, prev) }}%{% endif %}</span>
+        </div>
+      {% endfor %}
+    </div>
+    <p class="muted small">Percentages show how many moved on from the step above.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Revenue</h2><a class="small" href="{{ url_for('partners') }}">Partners →</a></div>
+    {% set p = pct(money.paid, money.deal) %}
+    <div class="rev">
+      {{ ui.ring(p, 'collected', 128, 'var(--green)') }}
+      <div class="rev-lines">
+        <div><span class="dot" style="background:var(--green)"></span>Collected <b>{{ money.paid|inr }}</b></div>
+        <div><span class="dot" style="background:#F2B8A0"></span>Pending <b>{{ ((money.deal or 0) - (money.paid or 0))|inr }}</b></div>
+        <div><span class="dot" style="background:var(--plum)"></span>Booked deals <b>{{ money.deal|inr }}</b></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="grid g-2">
+  <section class="card">
+    <div class="card-head"><h2>Calls – last 14 days</h2><a class="small" href="{{ url_for('reports') }}">Reports →</a></div>
+    {{ ui.daybars(days) }}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Lead temperature</h2><span class="muted small">open leads</span></div>
+    {% set titems = [] %}
+    {% for t, n in temps %}{% set _ = titems.append((t, n, ui.TEMP_COLORS[t])) %}{% endfor %}
+    {% if temp_unknown %}{% set _ = titems.append(('Not rated', temp_unknown, '#E7DED3')) %}{% endif %}
+    {{ ui.donut(titems, titems|sum(attribute=1), 'open leads') }}
+  </section>
+</div>
+
+<div class="grid g-3">
+  <section class="card">
+    <div class="card-head"><h2>Budget</h2></div>
+    {{ ui.hbars(budgets, 'var(--plum-2)') }}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Readiness</h2><span class="muted small">of {{ open_leads }} open</span></div>
+    <div class="ready-grid">
+      {% for ic, label, n in readiness %}
+        <div class="ready"><span class="ready-ic">{{ ic }}</span><b>{{ n }}</b><span class="small muted">{{ label }}</span>{{ ui.bar(pct(n, open_leads)) }}</div>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Location types</h2></div>
+    {{ ui.hbars(places|map('list')|list, 'var(--brand)') }}
+  </section>
+</div>
+
+<section class="card" data-tour="team-today">
+  <div class="card-head"><h2>Team today</h2><a class="small" href="{{ url_for('team') }}">Manage team →</a></div>
+  <div class="table-wrap">
+  <table class="tbl">
+    <thead><tr><th>Member</th><th>Category</th><th class="num">Active leads</th><th class="num">Overdue</th><th class="num">Calls</th><th class="num">Reached</th><th>Talk time</th><th class="num">Transfers (month)</th><th class="num">Wins (month)</th></tr></thead>
+    <tbody>
+    {% for u in leaderboard %}
+      <tr>
+        <td><a class="who" href="{{ url_for('leads', owner=u.id) }}">{{ ui.avatar(u.full_name, 'sm') }} {{ u.full_name }}</a>
+          {% if u.role == 'stage1' and not u.training_done_at %}<span class="chip tiny plum">in training</span>{% endif %}</td>
+        <td><span class="chip role r-{{ u.role }}">{{ ROLES[u.role] }}</span></td>
+        <td class="num">{{ u.active }}</td>
+        <td class="num {{ 'bad' if u.overdue }}">{{ u.overdue }}</td>
+        <td class="num"><b>{{ u.calls }}</b></td>
+        <td class="num">{{ u.reached }}</td>
+        <td>{{ u.talk|dur }}</td>
+        <td class="num">{{ u.transfers if u.role == 'stage1' else '–' }}</td>
+        <td class="num">{{ u.wins if u.role == 'stage2' else '–' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted center pad">No team members yet. <a href="{{ url_for('team') }}">Add your team →</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<div class="grid g-2">
+  <section class="card">
+    <div class="card-head"><h2>Meetings this week</h2></div>
+    {% for c in meetings %}
+      <a class="mini-row" href="{{ url_for('lead_detail', lead_id=c.id) }}">
+        <span class="date-tile"><b>{{ c.next_action_at[8:10] }}</b><small>{{ c.next_action_at[11:16] }}</small></span>
+        <span><b>{{ c.name }}</b><br><span class="small muted">{{ c.next_action_type }} · {{ c.next_action_at|nicedt }} · {{ c.s2_name or c.s1_name }}</span></span>
+      </a>
+    {% else %}<p class="muted small">No meetings scheduled in the next 7 days.</p>{% endfor %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Latest activity</h2></div>
+    {% include "_activity.html" %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_opp.html" as op with context %}
+{% block title %}Business meetings{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="small" href="{{ url_for('ops.opportunities') }}">← Opportunities</a>
+  <span class="eyebrow">Business development</span><h1>Meetings</h1>
+  <p class="muted">Every meeting on every opportunity: when, with whom, and how it went.</p></div>
+  <form method="get" class="filters"><input type="hidden" name="view" value="{{ view }}">
+    <select name="kind" data-autosubmit><option value="">All types</option>{% for k, v in OPP_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ OPP_ICONS[k] }} {{ v }}</option>{% endfor %}</select>
+  </form>
+</div>
+<div class="tabs" data-tour="opp-meet-tabs">
+  <a href="{{ url_for('ops.opp_meetings', view='upcoming', kind=kind or None) }}" class="{{ 'on' if view == 'upcoming' }}">📅 Coming up</a>
+  <a href="{{ url_for('ops.opp_meetings', view='update', kind=kind or None) }}" class="{{ 'on' if view == 'update' }}">To update <span class="tab-n {{ 'hot' if late }}">{{ late }}</span></a>
+  <a href="{{ url_for('ops.opp_meetings', view='done', kind=kind or None) }}" class="{{ 'on' if view == 'done' }}">✓ Done</a>
+  <a href="{{ url_for('ops.opp_meetings', view='all', kind=kind or None) }}" class="{{ 'on' if view == 'all' }}">All</a>
+</div>
+<section class="card flush">
+  {% if rows %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Opportunity</th><th>When</th><th>With whom</th><th>How / where</th><th>Result</th><th>How it went</th><th></th></tr></thead>
+    <tbody>{% for m in rows %}
+      <tr class="{{ 'row-over' if m.status == 'planned' and m.meet_at < now }}">
+        <td><a href="{{ url_for('ops.opportunity', oid=m.opp_id) }}"><b>{{ OPP_ICONS.get(m.kind) }} {{ m.title }}</b></a><div class="tiny muted">{{ m.organisation or '' }}</div></td>
+        <td class="small nowrap">{{ m.meet_at|nicedate }}<div class="tiny muted">{{ m.meet_at[11:16] }}</div></td>
+        <td class="small">{{ m.with_whom or '—' }}</td>
+        <td class="small">{{ m.mode or '' }}{% if m.place %}<div class="tiny muted">{{ m.place }}</div>{% endif %}</td>
+        <td>{% if m.status == 'done' %}{{ op.outcome(m.outcome) or '' }}{% if not m.outcome %}<span class="chip tiny green">✓ Done</span>{% endif %}
+            {% elif m.status == 'cancelled' %}<span class="chip tiny">Cancelled</span>
+            {% elif m.meet_at < now %}<span class="chip tiny red-chip">To update</span>{% else %}<span class="chip tiny warn">Planned</span>{% endif %}</td>
+        <td class="small"><span class="clamp">{{ m.summary or m.agenda or '' }}</span>{% if m.next_step %}<div class="tiny">➡ {{ m.next_step }}</div>{% endif %}</td>
+        <td><a class="btn small {{ 'primary' if m.status == 'planned' and m.meet_at < now }}" href="{{ url_for('ops.opp_meeting', mid=m.id) }}">{{ 'Write how it went' if m.status == 'planned' and m.meet_at < now else 'Open' }}</a></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">{{ 'All past meetings are written up. 👍' if view == 'update' else 'No meetings here.' }}</p>{% endif %}
+</section>
+{% endblock %}

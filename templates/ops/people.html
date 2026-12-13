@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}People{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Onboarding</span><h1>{{ 'My staff' if me.role == 'franchise' else 'Franchise owners & staff' }}</h1>
+  <p class="muted">Logins stay locked until the required documents are uploaded: franchise owners — signed agreement; staff — Aadhaar and signed staff agreement.</p></div>
+  <form method="get" class="filters">
+    <input name="q" value="{{ q }}" placeholder="Search name or station" aria-label="Search">
+    {% if me.role != 'franchise' %}<select name="role" data-autosubmit><option value="">Everyone</option>{% for r in OPS_ROLES %}<option value="{{ r }}" {{ 'selected' if f_role == r }}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select>{% endif %}
+  </form>
+</div>
+<div class="grid g-team">
+  <section class="card flush">
+    {% if rows %}
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Name</th><th>Role</th><th>Station / zone</th><th>Documents</th><th>Status</th></tr></thead>
+      <tbody>{% for r in rows %}{% set p = r.p %}
+        <tr class="{{ 'row-warn' if r.missing }}">
+          <td><a href="{{ url_for('ops.person', uid=p.id) }}"><b>{{ p.full_name }}</b></a><div class="tiny muted">{{ p.username }}{% if p.phone %} · {{ p.phone }}{% endif %}</div></td>
+          <td><span class="chip tiny role r-{{ p.role }}">{{ ROLE_LABELS[p.role] }}</span></td>
+          <td class="small">{% if p.role == 'staff' %}{{ p.station_name or '—' }}{% elif p.role == 'supervisor' %}{{ (p.zone or '—').replace(',', ', ') }}{% elif p.role in ('central', 'ops_admin') %}Pan-India{% else %}—{% endif %}</td>
+          <td>{% if r.missing %}<span class="chip tiny red-chip">🔒 Missing: {% for d in r.missing %}{{ DOC_TYPES[d] }}{{ ', ' if not loop.last }}{% endfor %}</span>{% elif REQUIRED_DOCS.get(p.role) %}<span class="chip tiny green">✓ Complete</span>{% else %}<span class="tiny muted">not needed</span>{% endif %}</td>
+          <td>{% if p.active %}<span class="chip tiny green">IN</span>{% else %}<span class="chip tiny">OUT</span>{% endif %}</td>
+        </tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="empty">Nobody yet.</p>{% endif %}
+  </section>
+
+  {% if can_add %}
+  <section class="card sticky" data-tour="add-person">
+    <h2>➕ Add a person</h2>
+    <form method="post" class="stack">{{ o.csrf() }}
+      <span class="field-label">Role</span>
+      <div class="role-pick">
+        {% for r in can_add %}
+        <label><input type="radio" name="role" value="{{ r }}" {{ 'checked' if loop.first }} data-role-pick><span><b>{{ ROLE_LABELS[r] }}</b><small>{{ {'staff': 'Works at one station. Needs Aadhaar + signed staff agreement.', 'franchise': 'Owns / runs stations. Needs the signed franchise agreement.', 'supervisor': 'Monitors stations in their states, approves payments.', 'central': 'Pan-India access, master edit, approvals.', 'ops_admin': 'Head of Operations: everything in Operations, incl. settings and month-end report.'}[r] }}</small></span></label>
+        {% endfor %}
+      </div>
+      <label>Full name<input name="full_name" required maxlength="100"></label>
+      <label>Login ID<input name="username" required pattern="[A-Za-z0-9._\-]{3,40}" autocapitalize="none"><span class="hint">Letters, numbers, dot, dash — no spaces.</span></label>
+      <label>Password<input name="password" required minlength="8" type="text" autocomplete="new-password"></label>
+      <label>Mobile<input name="phone" inputmode="tel"></label>
+      <label data-for-role="staff">Station<select name="station_id"><option value="">Choose…</option>{% for s in stations %}<option value="{{ s.id }}">{{ s.name }} ({{ s.code }})</option>{% endfor %}</select></label>
+      {% if 'supervisor' in can_add %}
+      <fieldset data-for-role="supervisor" class="zone-pick"><legend class="field-label">States in the zone</legend>
+        <div class="zone-grid">{% for st in STATES %}<label class="inline small"><input type="checkbox" name="zone" value="{{ st }}"> {{ st }}</label>{% endfor %}</div>
+      </fieldset>
+      {% endif %}
+      <button class="btn primary wide">Create login</button>
+      <p class="tiny muted">Share the password privately. Documents can be uploaded on the person's page or by them after logging in.</p>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

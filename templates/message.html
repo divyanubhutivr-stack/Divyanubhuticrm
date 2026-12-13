@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="card narrow center pad-l">
+  <h1>{{ title }}</h1>
+  <p class="muted">{{ text }}</p>
+  {% if logout_button %}
+  <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn primary">Log out</button></form>
+  {% elif me %}<a class="btn primary" href="{{ url_for('home') }}">Go to home</a>
+  {% else %}<a class="btn primary" href="{{ url_for('login') }}">Go to login</a>{% endif %}
+</div>
+{% endblock %}

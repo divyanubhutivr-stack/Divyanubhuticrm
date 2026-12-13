@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Operations reports{% endblock %}
+{% macro group_table(title, groups, label, fmt=None) %}
+<section class="card flush">
+  <div class="card-head pad-head"><h2>{{ title }}</h2></div>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>{{ label }}</th><th class="num">Stations</th><th class="num">Gross revenue</th><th class="num">DA share</th>{% if me.role == 'franchise' %}<th class="num">Expenses</th><th class="num">Net margin</th>{% endif %}<th class="num">Dues now</th></tr></thead>
+    <tbody>{% for g in groups %}<tr><td><b>{{ fmt[g.name] if fmt else g.name }}</b></td><td class="num">{{ g.n }}</td><td class="num">{{ o.rs(g.gross) }}</td><td class="num">{{ o.rs(g.share) }}</td>{% if me.role == 'franchise' %}<td class="num">{{ o.rs(g.expenses) }}</td><td class="num">{{ o.rs(g.net) }}</td>{% endif %}<td class="num">{{ o.rs(g.dues) }}</td></tr>{% else %}<tr><td colspan="7" class="muted small">No data.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Reports</span><h1>{{ 'My stations' if me.role == 'franchise' else 'Divya Anubhuti operations' }} — {{ month_label }}</h1>
+  <p class="muted">Gross revenue and Divya Anubhuti's share, by station, state, region and channel.</p></div>
+  <div class="btn-row">
+    <form method="get" class="filters"><input type="month" name="month" value="{{ month }}" data-autosubmit aria-label="Month"></form>
+    {% if can_export %}<a class="btn primary" href="{{ url_for('ops.month_end', month=month) }}">{{ ui.icon('download', 16) }} Month-end report (Excel)</a>{% endif %}
+  </div>
+</div>
+
+<div class="kpis">
+  {{ ui.kpi('Gross revenue', o.rs(tot.gross), 'all stations, this month', 'brand', None, 'rupee') }}
+  {{ ui.kpi('Divya Anubhuti share', o.rs(tot.share), 'billed this month', 'plum', None, 'chart') }}
+  {{ ui.kpi('Payments approved', o.rs(tot.approved), 'received this month', 'green', None, 'check') }}
+  {{ ui.kpi('Dues outstanding', o.rs(tot.dues), 'as of today', 'red' if tot.dues > 0 else 'green', url_for('ops.payments'), 'inbox') }}
+  {% if me.role == 'franchise' %}{{ ui.kpi('Net margin', o.rs(tot.net), 'after share & expenses', 'green' if tot.net >= 0 else 'red', None, 'check') }}{% endif %}
+</div>
+
+{% if daily %}
+<section class="card">
+  <div class="card-head"><h2>📈 Daily sales</h2></div>
+  {% set peak = daily|map(attribute='g')|max %}
+  <div class="day-bars">
+    {% for d in daily %}<div class="db" title="{{ d.day }} · {{ d.g|inr }}"><span style="height:{{ (d.g * 100 / peak) if peak else 0 }}%"></span><small>{{ d.day[8:] }}</small></div>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if me.role != 'franchise' %}
+<div class="grid g-2">
+  {{ group_table('By region', by_region, 'Region') }}
+  {{ group_table('By channel', by_channel, 'Channel', CHANNELS) }}
+</div>
+{{ group_table('By state', by_state, 'State') }}
+{% endif %}
+
+<section class="card flush">
+  <div class="card-head pad-head"><h2>Station-wise</h2></div>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Station</th><th>State</th><th class="num">Customers</th><th class="num">Gross</th><th class="num">DA share</th><th class="num">Expenses</th><th class="num">Net margin</th><th class="num">Dues now</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td><a href="{{ url_for('ops.station', sid=r.s.id) }}">{{ r.s.name }}</a><div class="tiny muted">{{ CHANNELS[r.s.channel] }}</div></td><td class="small">{{ r.s.state }}</td><td class="num">{{ r.m.customers }}</td><td class="num">{{ o.rs(r.m.gross) }}</td><td class="num">{{ o.rs(r.m.share) }}</td><td class="num">{{ o.rs(r.m.expenses) }}</td><td class="num {{ 'neg' if r.m.net < 0 }}">{{ o.rs(r.m.net) }}</td><td class="num">{{ o.rs(r.m.dues) }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted small">No stations.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+{% if me.role != 'franchise' %}
+<section class="card">
+  <div class="card-head"><h2>📝 Onboarding compliance</h2><a class="small" href="{{ url_for('ops.agreements') }}">Repository</a></div>
+  <div class="grid g-2">
+    <div><b>Franchise agreements</b> {{ agreements.franchise_signed }} / {{ agreements.franchise_total }}{{ ui.bar(agreements.franchise_signed * 100 / agreements.franchise_total if agreements.franchise_total else 100, 'green') }}</div>
+    <div><b>Staff KYC + agreement</b> {{ agreements.staff_ok }} / {{ agreements.staff_total }}{{ ui.bar(agreements.staff_ok * 100 / agreements.staff_total if agreements.staff_total else 100, 'green') }}</div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

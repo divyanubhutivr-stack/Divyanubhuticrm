@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Devices{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Inventory</span><h1>Devices &amp; stock</h1>
+  <p class="muted">{% if manage %}Central stock ledger: every device bought, sent, returned, repaired or scrapped.{% else %}Devices at your stations. Mark broken ones as “not working” on the station page.{% endif %}</p></div>
+</div>
+
+<section class="card flush">
+  <div class="card-head pad-head"><h2>📦 Summary</h2></div>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Item</th>{% if manage %}<th class="num">Total owned</th><th class="num">In warehouse</th><th class="num">In repair</th>{% endif %}<th class="num">At stations</th><th class="num">Working</th><th class="num">Not working</th></tr></thead>
+    <tbody>{% for r in summary %}
+      <tr><td><b>{{ r.item.name }}</b></td>{% if manage %}<td class="num">{{ r.total }}</td><td class="num">{{ r.warehouse }}</td><td class="num">{{ r.repair }}</td>{% endif %}<td class="num">{{ r.deployed }}</td><td class="num">{{ r.working }}</td><td class="num {{ 'neg' if r.faulty }}">{{ r.faulty }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+
+{% if manage %}
+<section class="card">
+  <div class="card-head"><h2>🔁 Record a stock movement</h2></div>
+  <form method="post" class="stack" data-stock-form>{{ o.csrf() }}
+    <div class="pill-choice">{% for k, v in STOCK_MOVES.items() %}<label><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if loop.first }} data-from="{{ v[1] or '' }}" data-to="{{ v[2] or '' }}"><span>{{ v[0] }}</span></label>{% endfor %}</div>
+    <div class="grid g-3">
+      <label>Item<select name="item_id" required>{% for it in items %}<option value="{{ it.id }}">{{ it.name }}</option>{% endfor %}</select></label>
+      <label>Quantity<input type="number" name="qty" min="1" required></label>
+      <label>Note<input name="note" maxlength="300" placeholder="Invoice / courier no."></label>
+      <label data-loc="from">From
+        <select name="from_loc"><option value="warehouse">Warehouse</option><option value="repair">In repair</option>{% for s in all_st %}<option value="st:{{ s.id }}">{{ s.name }} ({{ s.code }})</option>{% endfor %}</select>
+      </label>
+      <label data-loc="to">To
+        <select name="to_loc"><option value="warehouse">Warehouse</option>{% for s in all_st %}<option value="st:{{ s.id }}">{{ s.name }} ({{ s.code }})</option>{% endfor %}</select>
+      </label>
+    </div>
+    <button class="btn primary">Save movement</button>
+  </form>
+  <form method="post" class="row-form top-gap">{{ o.csrf() }}<input type="hidden" name="action" value="add_item"><input name="name" placeholder="New item type, e.g. Headphones" maxlength="60" required aria-label="New item"><button class="btn small">Add item type</button></form>
+</section>
+{% endif %}
+
+<section class="card flush">
+  <div class="card-head pad-head"><h2>📍 Station-wise</h2></div>
+  {% if per_station %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Station</th>{% for it in items %}<th class="num">{{ it.name }}<div class="tiny">working / total</div></th>{% endfor %}</tr></thead>
+    <tbody>{% for r in per_station %}
+      <tr><td><a href="{{ url_for('ops.station', sid=r.s.id) }}#devices">{{ r.s.name }}</a><div class="tiny muted">{{ r.s.state }}</div></td>
+      {% for c in r.cells %}<td class="num">{% if c.n %}<span class="{{ 'neg' if c.faulty }}">{{ c.n - c.faulty }}</span> / {{ c.n }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">No devices at stations yet.</p>{% endif %}
+</section>
+
+{% if moves %}
+<section class="card flush">
+  <div class="card-head pad-head"><h2>🧾 Recent movements</h2></div>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>When</th><th>Item</th><th class="num">Qty</th><th>From → To</th><th>By</th><th>Note</th></tr></thead>
+    <tbody>{% for m in moves %}<tr><td class="small">{{ m.at|nicedt }}</td><td>{{ m.item_name }}</td><td class="num">{{ m.qty }}</td><td class="small">{{ loc_label(m.from_loc, names) }} → {{ loc_label(m.to_loc, names) }}</td><td class="small">{{ m.by_name }}</td><td class="small">{{ m.note or '' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

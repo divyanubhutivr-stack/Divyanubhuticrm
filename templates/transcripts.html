@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Call transcripts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Business development</span><h1>Call transcripts</h1>
+  <p class="muted">{{ 'Every recorded call with its transcript. Search the words that were said.' if me.role in SALES_ADMINS else 'Your recorded calls and what was said.' }}</p></div>
+</div>
+<form class="filters card" method="get" data-tour="tr-filters">
+  <input name="q" value="{{ q }}" placeholder="Search a word, name or phone">
+  {% if callers %}<select name="user"><option value="">All callers</option>{% for u in callers %}<option value="{{ u.id }}" {{ 'selected' if who == u.id }}>{{ u.full_name }}</option>{% endfor %}</select>{% endif %}
+  <label class="small">From <input type="date" name="from" value="{{ d_from }}"></label>
+  <label class="small">To <input type="date" name="to" value="{{ d_to }}"></label>
+  <button class="btn">Search</button>
+  {% if q or d_from or d_to or (callers and who) %}<a class="btn ghost" href="{{ url_for('transcripts') }}">Clear</a>{% endif %}
+</form>
+<div class="card">
+{% if items %}
+<table class="tbl">
+  <thead><tr><th>Lead</th><th>Call</th><th>By</th><th>When</th><th>What was said</th><th></th></tr></thead>
+  <tbody>
+  {% for it in items %}{% set c = it.c %}
+  <tr>
+    <td class="td-main"><a href="{{ url_for('lead_detail', lead_id=c.lead_id) }}"><b>{{ c.lead_name }}</b></a><br><span class="small muted">{{ c.lead_phone }}</span></td>
+    <td class="small">#{{ c.attempt_no or '?' }} · {{ c.result }}{% if c.duration_sec %}<br>{{ c.duration_sec|dur }}{% endif %}</td>
+    <td class="small">{{ c.user_name or '—' }}</td>
+    <td class="small nowrap">{{ c.created_at|nicedt }}</td>
+    <td class="small td-wide">{% if it.lines %}<span class="muted">{{ it.preview }}</span>{% else %}<span class="muted">Recording only, no transcript</span>{% endif %}</td>
+    <td class="nowrap"><a class="btn small primary" href="{{ url_for('call_transcript', call_id=c.id) }}">📝 View</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted center pad-l">No transcripts {{ 'match this search' if q else 'yet' }}. Transcripts are saved when a call is made with ▶ Start call on a lead.</p>
+{% endif %}
+</div>
+{% endblock %}

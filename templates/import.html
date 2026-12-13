@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Import leads{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Import leads</h1>
+  <p class="muted">Upload an Excel, CSV or PDF list. The CRM reads the names and numbers, shows you the list to check, then you allot it to the team.</p></div>
+</div>
+
+<div class="steps-3">
+  <div class="st on"><b>1</b><span>Upload file</span></div>
+  <div class="st"><b>2</b><span>Check the list</span></div>
+  <div class="st"><b>3</b><span>Create &amp; allot</span></div>
+</div>
+
+<div class="grid g-3-2">
+  <section class="card">
+    <form method="post" enctype="multipart/form-data" id="upload-form">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label class="drop big-drop" id="drop">
+        {{ ui.icon('upload', 36) }}
+        <b>Drop your file here or click to choose</b>
+        <span class="muted small">Excel (.xlsx, .xls) · CSV · PDF — up to 60 MB</span>
+        <span class="file-types"><span>XLSX</span><span>XLS</span><span>CSV</span><span>PDF</span></span>
+        <input type="file" name="file" accept=".xlsx,.xlsm,.xls,.csv,.txt,.tsv,.pdf" required id="file-input">
+        <span class="chosen" id="chosen"></span>
+      </label>
+      <button class="btn primary big wide mt">Read file &amp; show the list →</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>What the CRM understands</h2>
+    <ul class="tick-list small">
+      <li><b>Excel / CSV with column titles</b> — Name, Phone/Mobile, City, State, Email, Source, Budget, Location type, Notes… (any order)</li>
+      <li><b>Files without titles</b> — it finds the phone, name and email columns by itself</li>
+      <li><b>PDF tables</b> — e.g. an expo visitor list or a printed register</li>
+      <li><b>PDF text lists</b> — any line with a phone number becomes a lead (“1. Ramesh Patel – 98250 12345 – Dwarka”)</li>
+      <li>+91, 0, spaces and dashes are cleaned; numbers already in the CRM are skipped</li>
+    </ul>
+    <p class="small muted">Scanned PDFs (photos of paper) can't be read — type or convert them to Excel first. Example file: <code>sample_leads.csv</code></p>
+  </section>
+</div>
+
+<section data-tour="lists" class="card">
+  <div class="card-head"><h2>📋 Lists already imported</h2></div>
+  <div class="table-wrap">
+  <table class="tbl">
+    <thead><tr><th>List</th><th>Imported</th><th class="num">Leads</th><th>Allotted</th><th class="num">Called</th><th></th></tr></thead>
+    <tbody>
+    {% for b in batches %}
+      <tr>
+        <td><b>{{ b.batch }}</b></td>
+        <td class="small">{{ b.at|nicedt }}</td>
+        <td class="num">{{ b.n }}</td>
+        <td style="min-width:150px">{{ ui.bar(pct(b.n - b.waiting, b.n)) }}<span class="tiny {{ 'bad' if b.waiting }}">{{ b.waiting }} waiting to allot</span></td>
+        <td class="num">{{ b.called }}</td>
+        <td class="nowrap">
+          {% if b.waiting %}<a class="btn small primary" href="{{ url_for('leads', batch=b.batch, view='unassigned') }}">Allot {{ b.waiting }}</a>{% endif %}
+          <a class="btn small" href="{{ url_for('leads', batch=b.batch) }}">Open list</a>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">No lists yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

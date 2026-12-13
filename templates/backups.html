@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Backups{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Admin</span><h1>Backups</h1>
+  <p class="muted">{% if every > 0 %}The database is backed up automatically every {{ every|int }} hours; the last {{ keep }} copies are kept on the server.{% else %}Automatic backups are switched off (CRM_BACKUP_HOURS=0).{% endif %} Download a copy regularly and keep it somewhere else (Google Drive, a pen drive) — a backup on the same server doesn't help if the server is lost.</p></div>
+  <a class="btn" href="{{ url_for('security_log') }}">🛡 Security log</a>
+</div>
+<div class="kpis">
+  {{ ui.kpi('Database', ((disk.db / 1048576)|round(1)) ~ ' MB', 'leads, calls, payments, logins', 'plum', None, 'list') }}
+  {{ ui.kpi('Call recordings', ((disk.recordings / 1048576)|round(1)) ~ ' MB', 'audio files', 'brand', None, 'mic') }}
+  {{ ui.kpi('SOP files', ((disk.sop / 1048576)|round(1)) ~ ' MB', 'PDFs, videos', '', None, 'book') }}
+  {{ ui.kpi('Backups', ((disk.backups / 1048576)|round(1)) ~ ' MB', items|length ~ ' copies', 'green', None, 'download') }}
+</div>
+<section class="card">
+  <form method="post" class="head-actions">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button name="action" value="now" class="btn primary">💾 Back up the database now</button>
+    <button name="action" value="full" class="btn" data-confirm="Make one zip with the database, all uploaded files (call recordings, SOP, KYC &amp; agreements, payment proofs, photos)? It can be large and take a minute.">📦 Download everything (zip)</button>
+  </form>
+  <p class="tiny muted">To restore: stop the app, replace <code>data/crm.db</code> with a backup file (renamed to crm.db), start the app. Details in DEPLOY.md.</p>
+</section>
+<section class="card table-wrap flush">
+  <table class="tbl">
+    <thead><tr><th>Backup</th><th>Made</th><th class="num">Size</th><th></th></tr></thead>
+    <tbody>
+    {% for b in items %}
+      <tr><td class="small"><code>{{ b.name }}</code></td><td class="small">{{ b.when }}</td><td class="num small">{{ (b.size / 1048576)|round(2) }} MB</td>
+        <td><a class="btn small" href="{{ url_for('backup_download', name=b.name) }}">⬇ Download</a></td></tr>
+    {% else %}<tr><td colspan="4" class="empty">No backups yet — the first one is made automatically within a few minutes.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

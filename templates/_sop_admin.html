@@ -1,0 +1,62 @@
+{% macro file_rows(files, stats, trainees) -%}
+{% if files %}
+<ul class="file-rows">
+{% for f in files %}
+  <li class="file-row k-{{ f.kind }}">
+    <span class="kind-ic">{{ {'pdf':'📄','video':'🎬','audio':'🎧','image':'🖼','doc':'📎','link':'🔗'}[f.kind] }}</span>
+    <div class="fr-main">
+      <a href="{{ url_for('sop_file', fid=f.id) }}" target="_blank" rel="noopener"><b>{{ f.title }}</b></a>
+      <span class="tiny muted">{{ f.label }}{% if f.size %} · {{ (f.size / 1048576)|round(1) }} MB{% endif %}{% if f.original %} · {{ f.original }}{% endif %}{% if f.url %} · {{ f.url|truncate(50, True, '…') }}{% endif %}</span>
+      {% if f.note %}<span class="tiny">{{ f.note }}</span>{% endif %}
+      <details class="fr-edit"><summary class="tiny">Rename / note</summary>
+        <form method="post" action="{{ url_for('sop_file_edit', fid=f.id) }}" class="inline-form">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="save">
+          <input name="title" value="{{ f.title }}" maxlength="150" required>
+          <input name="note" value="{{ f.note or '' }}" maxlength="500" placeholder="Short note (optional)">
+          <button class="btn small">Save</button>
+        </form>
+      </details>
+    </div>
+    <span class="fr-seen tiny" title="First Impression members who opened / watched it">👁 {{ stats.get(f.id, 0) }}/{{ trainees }}</span>
+    <form method="post" action="{{ url_for('sop_file_edit', fid=f.id) }}" class="fr-actions">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button name="action" value="required" class="chip {{ 'warn' if f.required }}" title="Required items must be watched / opened before the trainee can finish the module">{{ '★ Required' if f.required else '☆ Optional' }}</button>
+      <button name="action" value="up" class="btn small ghost" {{ 'disabled' if loop.first }} title="Move up">↑</button>
+      <button name="action" value="down" class="btn small ghost" {{ 'disabled' if loop.last }} title="Move down">↓</button>
+      <button name="action" value="delete" class="btn small danger" data-confirm="Remove “{{ f.title|e }}” from the SOP?" title="Remove">✕</button>
+    </form>
+  </li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="small muted">Nothing attached yet.</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro upload_form(section_key, max_mb, training=True) -%}
+<form method="post" action="{{ url_for('sop_file_add') }}" enctype="multipart/form-data" class="upload-box" data-upload>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="section_key" value="{{ section_key }}">
+  <h3>➕ Add a PDF, video, audio, image, document or link</h3>
+  <div class="row2">
+    <label>Title <input name="title" maxlength="150" placeholder="e.g. How to handle “price zyada hai”"></label>
+    <label>Short note <span class="muted">(optional)</span><input name="note" maxlength="500" placeholder="What should they learn from it?"></label>
+  </div>
+  <div class="up-choice">
+    <label class="drop up-drop">
+      <b>📁 Upload a file</b>
+      <span class="tiny muted">PDF · MP4/MOV/WEBM video · MP3/M4A audio · JPG/PNG · Word/PowerPoint/Excel — up to {{ max_mb }} MB</span>
+      <input type="file" name="file" accept=".pdf,.mp4,.m4v,.webm,.mov,.mp3,.m4a,.aac,.wav,.ogg,.opus,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv">
+    </label>
+    <span class="or">or</span>
+    <label class="up-link">
+      <b>🔗 Paste a link</b>
+      <input name="url" type="url" placeholder="https://youtu.be/…  or Google Drive link">
+      <span class="tiny muted">YouTube and Google Drive videos play inside the CRM. Best for long videos.</span>
+    </label>
+  </div>
+  {% if training %}<label class="check small"><input type="checkbox" name="required"> <span><b>Required</b> — trainees must watch / open it before finishing this module</span></label>{% endif %}
+  <div class="up-progress" hidden><span class="pbar"><span style="width:0%"></span></span><span class="tiny up-pct"></span></div>
+  <div class="form-foot"><button class="btn primary">Add to SOP</button></div>
+</form>
+{%- endmacro %}

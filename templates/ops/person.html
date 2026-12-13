@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}{{ p.full_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>{% if ops_level(me) >= 2 %}<a class="small" href="{{ url_for('ops.people') }}">← People</a>{% endif %}
+  <span class="eyebrow">{{ ROLE_LABELS[p.role] }}</span>
+  <h1>{{ p.full_name }} {% if p.active %}<span class="chip green">IN</span>{% else %}<span class="chip">OUT — suspended</span>{% endif %}</h1>
+  <p class="muted">Login ID {{ p.username }}{% if p.phone %} · <a href="tel:{{ p.phone }}">{{ p.phone }}</a>{% endif %}
+    {% if p.role == 'staff' and p.station_name %} · Station: <a href="{{ url_for('ops.station', sid=p.station_id) }}">{{ p.station_name }}</a>{% endif %}
+    {% if p.role == 'supervisor' %} · Zone: {{ (p.zone or '—').replace(',', ', ') }}{% endif %}</p></div>
+  {% if manage and p.id != me.id %}
+  <form method="post">{{ o.csrf() }}
+    {% if p.active %}<button class="btn danger" name="action" value="out" data-confirm="Suspend {{ p.full_name }}? They are logged out and can't log in until set IN again.">Set OUT (suspend)</button>
+    {% else %}<button class="btn primary" name="action" value="in">Set IN (activate)</button>{% endif %}
+  </form>
+  {% endif %}
+</div>
+
+{% if missing %}
+<div class="flash error">🔒 Login locked — missing: {% for d in missing %}<b>{{ DOC_TYPES[d] }}</b>{{ ', ' if not loop.last }}{% endfor %}.</div>
+{% endif %}
+
+<div class="grid g-detail">
+  <div>
+    <section class="card" id="docs">
+      <div class="card-head"><h2>📁 Documents &amp; KYC</h2></div>
+      {% if docs %}
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>Document</th><th>Uploaded</th><th>Status</th>{% if verifier %}<th></th>{% endif %}</tr></thead>
+        <tbody>{% for d in docs %}
+          <tr><td><a href="{{ url_for('ops.doc_file', did=d.id) }}" target="_blank" rel="noopener"><b>{{ DOC_TYPES.get(d.doc_type, d.doc_type) }}</b></a><div class="tiny muted">{{ d.original }}</div></td>
+            <td class="small">{{ d.uploaded_at|nicedt }}<div class="tiny muted">by {{ d.uploader }}</div></td>
+            <td>{{ o.doc_chip(d.status) }}{% if d.reviewer %}<div class="tiny muted">{{ d.reviewer }}{% if d.note %}: {{ d.note }}{% endif %}</div>{% elif d.note %}<div class="tiny muted">{{ d.note }}</div>{% endif %}</td>
+            {% if verifier %}<td>{% if d.status == 'uploaded' %}
+              <form method="post" action="{{ url_for('ops.doc_review', did=d.id) }}" class="approve-form">{{ o.csrf() }}
+                <input name="note" placeholder="Reason (to reject)" maxlength="300" aria-label="Note">
+                <button class="btn small primary" name="action" value="verified">✓ Verify</button>
+                <button class="btn small danger" name="action" value="rejected">✕ Reject</button>
+              </form>{% endif %}</td>{% endif %}
+          </tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}<p class="muted small">No documents yet.</p>{% endif %}
+      {% if can_upload %}
+      <form method="post" action="{{ url_for('ops.doc_upload', uid=p.id) }}" enctype="multipart/form-data" class="row-form top-gap">{{ o.csrf() }}
+        <select name="doc_type" required aria-label="Document type">{% for k, v in DOC_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if missing and missing[0] == k }}>{{ v }}</option>{% endfor %}</select>
+        <input type="file" name="file" accept=".pdf,image/*" required aria-label="File">
+        <input name="note" placeholder="Note (optional)" maxlength="300" aria-label="Note">
+        <button class="btn">Upload</button>
+      </form>
+      <p class="tiny muted">Aadhaar: please use a masked Aadhaar (only the last 4 digits visible).</p>
+      {% endif %}
+    </section>
+
+    {% if p.role == 'staff' %}
+    <section class="card">
+      <div class="card-head"><h2>🗓 Attendance (last 31 days)</h2>{% if streak >= 2 %}<span class="chip warn">{{ streak }} days off in a row</span>{% endif %}</div>
+      {% if att %}
+      <div class="att-cal">{% for a in att|reverse %}<span class="att-day a-{{ a.status }}" title="{{ a.day }} · {{ ATTENDANCE[a.status] }}">{{ a.day[8:] }}</span>{% endfor %}</div>
+      <div class="legend inline small top-gap">{% for k, v in ATTENDANCE.items() %}<span><i class="att-day a-{{ k }}"></i> {{ v }} ({{ att|selectattr('status', 'equalto', k)|list|length }})</span>{% endfor %}</div>
+      {% else %}<p class="muted small">No attendance yet.</p>{% endif %}
+    </section>
+    {% endif %}
+
+    {% if owned %}
+    <section class="card">
+      <div class="card-head"><h2>📍 Stations owned</h2></div>
+      {% for s in owned %}<a class="mini-row" href="{{ url_for('ops.station', sid=s.id) }}"><b>{{ s.name }}</b><span class="tiny muted">{{ s.code }} · {{ s.city }}, {{ s.state }}</span>{{ o.channel(s.channel) }}</a>{% endfor %}
+    </section>
+    {% endif %}
+  </div>
+
+  <aside>
+    {% if manage %}
+    <section class="card">
+      <h2>Edit</h2>
+      <form method="post" class="stack">{{ o.csrf() }}<input type="hidden" name="action" value="save">
+        <label>Full name<input name="full_name" value="{{ p.full_name }}" maxlength="100"></label>
+        <label>Mobile<input name="phone" value="{{ p.phone or '' }}" inputmode="tel"></label>
+        {% if p.role == 'staff' %}
+        <label>Station<select name="station_id">{% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == p.station_id }}>{{ s.name }} ({{ s.code }})</option>{% endfor %}</select></label>
+        {% endif %}
+        {% if p.role == 'supervisor' %}
+        <fieldset class="zone-pick"><legend class="field-label">States in the zone</legend>
+          <div class="zone-grid">{% set z = (p.zone or '').split(',') %}{% for st in STATES %}<label class="inline small"><input type="checkbox" name="zone" value="{{ st }}" {{ 'checked' if st in z }}> {{ st }}</label>{% endfor %}</div>
+        </fieldset>
+        {% endif %}
+        <label>New password (leave empty to keep)<input name="password" minlength="8" type="text" autocomplete="new-password"></label>
+        <button class="btn primary wide">Save</button>
+      </form>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

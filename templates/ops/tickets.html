@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Tickets{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Issue tracking</span><h1>Tickets</h1>
+  <p class="muted">Hardware, staffing, infrastructure and content issues. Supervisors and the central team are alerted as soon as a ticket is raised.</p></div>
+  <form method="get" class="filters"><input type="hidden" name="status" value="{{ status }}">
+    <select name="category" data-autosubmit><option value="">All types</option>{% for c in TICKET_CATS %}<option {{ 'selected' if cat == c }}>{{ c }}</option>{% endfor %}</select>
+  </form>
+</div>
+<div class="tabs">
+  <a href="{{ url_for('ops.tickets', status='active', category=cat) }}" class="{{ 'on' if status == 'active' }}">Active <span class="tab-n {{ 'hot' if counts.get('open') }}">{{ counts.get('open', 0) + counts.get('in_progress', 0) }}</span></a>
+  {% for k, v in TICKET_STATUS.items() %}<a href="{{ url_for('ops.tickets', status=k, category=cat) }}" class="{{ 'on' if status == k }}">{{ v }} <span class="tab-n">{{ counts.get(k, 0) }}</span></a>{% endfor %}
+  <a href="{{ url_for('ops.tickets', status='all', category=cat) }}" class="{{ 'on' if status == 'all' }}">All</a>
+</div>
+<div class="grid g-team">
+  <section class="card flush">
+    {% if rows %}
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Ticket</th><th>Station</th><th>Type</th><th>Status</th><th>Raised</th></tr></thead>
+      <tbody>{% for t in rows %}
+        <tr class="{{ 'row-warn' if t.priority == 'urgent' and t.status in ('open', 'in_progress') }}">
+          <td><a href="{{ url_for('ops.ticket', tid=t.id) }}"><b>#{{ t.id }} {{ t.title }}</b></a>{% if t.n_updates %}<div class="tiny muted">💬 {{ t.n_updates }}</div>{% endif %}</td>
+          <td class="small">{{ t.station_name }}<div class="tiny muted">{{ t.city }}{{ ', ' if t.city }}{{ t.state }}</div></td>
+          <td class="small">{{ t.category }}</td>
+          <td>{{ o.ticket_chip(t) }}</td>
+          <td class="small">{{ t.raised_at|nicedt }}<div class="tiny muted">{{ t.raiser }}</div></td>
+        </tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="empty">No tickets here. 👍</p>{% endif %}
+  </section>
+  <section class="card sticky" id="new">
+    <h2>🛠 Raise a ticket</h2>
+    {% if stations %}
+    <form method="post" enctype="multipart/form-data" class="stack">{{ o.csrf() }}
+      <label>Station<select name="station_id" required>{% for s in stations %}<option value="{{ s.id }}">{{ s.name }} ({{ s.code }})</option>{% endfor %}</select></label>
+      <span class="field-label">Type of issue</span>
+      <div class="pill-choice">{% for c in TICKET_CATS %}<label><input type="radio" name="category" value="{{ c }}" required {{ 'checked' if loop.first }}><span>{{ c }}</span></label>{% endfor %}</div>
+      <label>Short title<input name="title" required maxlength="150" placeholder="e.g. Headset 3 not charging"></label>
+      <label>Details<textarea name="description" rows="3" maxlength="3000"></textarea></label>
+      <label>Photo (optional)<input type="file" name="photo" accept="image/*" capture="environment"></label>
+      <label class="inline"><input type="checkbox" name="priority" value="urgent"> 🚨 Urgent — station can't run</label>
+      <button class="btn primary wide">Raise ticket</button>
+    </form>
+    {% else %}<p class="muted small">You are not linked to a station.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

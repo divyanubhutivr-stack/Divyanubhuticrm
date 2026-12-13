@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% import "ops/_station_form.html" as sf with context %}
+{% block title %}Stations{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Operations</span><h1>Stations</h1>
+  <p class="muted">{{ rows|length }} station{{ '' if rows|length == 1 else 's' }} · franchise, direct centres and B2B.</p></div>
+  <form method="get" class="filters">
+    <select name="state" data-autosubmit><option value="">All states</option>{% for st in STATES %}<option {{ 'selected' if f_state == st }}>{{ st }}</option>{% endfor %}</select>
+    <select name="region" data-autosubmit><option value="">All regions</option>{% for r in REGIONS %}<option {{ 'selected' if f_region == r }}>{{ r }}</option>{% endfor %}</select>
+    <select name="channel" data-autosubmit><option value="">All types</option>{% for k, v in CHANNELS.items() %}<option value="{{ k }}" {{ 'selected' if f_channel == k }}>{{ v }}</option>{% endfor %}</select>
+  </form>
+</div>
+<section class="card flush">
+  {% if rows %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Station</th><th>Type</th><th>Owner</th><th>Today</th><th class="num">Staff</th><th class="num">Month sales</th><th class="num">DA share</th><th class="num">Dues</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr class="{{ 'row-warn' if r.st[0] in ('late','closure') }}">
+        <td><a href="{{ url_for('ops.station', sid=r.s.id) }}"><b>{{ r.s.name }}</b></a><div class="tiny muted">{{ r.s.code }} · {{ r.s.city }}{{ ', ' if r.s.city }}{{ r.s.state }}</div></td>
+        <td>{{ o.channel(r.s.channel) }}</td>
+        <td class="small">{{ r.s.owner_name or '—' }}</td>
+        <td>{{ o.status(r.st[0], r.st[1]) }}</td>
+        <td class="num">{{ r.staff }}</td>
+        <td class="num">{{ o.rs(r.m.gross) }}</td>
+        <td class="num">{{ o.rs(r.m.share) }}</td>
+        <td class="num {{ 'neg' if r.m.dues > 0 }}">{{ o.rs(r.m.dues) }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">No stations match.</p>{% endif %}
+</section>
+
+{% if ops_level(me) >= 4 %}
+<section class="card" id="new">
+  <details {{ 'open' if not rows }}>
+    <summary><h2 class="inline">➕ Add a station</h2></summary>
+    <form method="post" class="stack top-gap">{{ o.csrf() }}
+      {{ sf.station_fields() }}
+      <button class="btn primary">Add station</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

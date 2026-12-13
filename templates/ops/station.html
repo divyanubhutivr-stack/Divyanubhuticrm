@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% import "ops/_station_form.html" as sf with context %}
+{% block title %}{{ st.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>{% if ops_level(me) >= 2 %}<a class="small" href="{{ url_for('ops.station_list') }}">← Stations</a>{% endif %}
+    <span class="eyebrow">{{ st.code }} · {{ CHANNELS[st.channel] }}</span>
+    <h1>{{ st.name }}</h1>
+    <p class="muted">{{ st.city }}{{ ', ' if st.city }}{{ st.state }} ({{ st.region }}) · Hours {{ st.open_time }}–{{ st.close_time }}{% if st.owner_name %} · Owner: <b>{{ st.owner_name }}</b>{% if st.owner_phone and ops_level(me) >= 3 %} <a href="tel:{{ st.owner_phone }}">{{ st.owner_phone }}</a>{% endif %}{% endif %} · DA share {{ st.share_pct|round(1) }}%</p>
+  </div>
+  <div class="head-status" data-tour="station-status">
+    {{ o.status(code, label) }}
+    {% if run %}
+    <form method="post">{{ o.csrf() }}
+      {% if code in ('pending', 'late') %}<input type="hidden" name="action" value="open"><button class="btn primary">🔓 Open station</button>
+      {% elif code == 'open' %}<input type="hidden" name="action" value="close"><button class="btn" data-confirm="Close the station for today?">🔒 Close for the day</button>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if open_closure %}
+<div class="flash error">
+  <b>{{ CLOSURE_KINDS[open_closure.kind] }}</b> since {{ open_closure.start_day|nicedate }}{% if open_closure.end_day %} until {{ open_closure.end_day|nicedate }}{% endif %} — “{{ open_closure.reason }}”.
+  {% if open_closure.will_reopen %}Expected to reopen {{ open_closure.reopen_day|nicedate }}.{% else %}Not reopening.{% endif %}
+  {% if moneyok %}
+  <form method="post" class="inline-form">{{ o.csrf() }}<input type="hidden" name="action" value="end_closure"><input type="hidden" name="cid" value="{{ open_closure.id }}"><input type="hidden" name="anchor" value="closure">
+    {% if ops_level(me) >= 4 and st.status == 'closed_perm' %}<label class="inline small"><input type="checkbox" name="reactivate" value="1" checked> make station active again</label>{% endif %}
+    <button class="btn small">End closure — station is back</button></form>
+  {% endif %}
+</div>
+{% elif st.status == 'closed_perm' %}
+<div class="flash error">This station is <b>permanently closed</b>.</div>
+{% endif %}
+
+{% if moneyok %}
+<div class="kpis">
+  {{ ui.kpi('Sales this month', o.rs(m_month.gross), m_month.customers ~ ' customers', 'brand', None, 'rupee') }}
+  {{ ui.kpi('DA share (month)', o.rs(m_month.share), st.share_pct|round(1) ~ '% of sales', 'plum', None, 'chart') }}
+  {{ ui.kpi('Expenses (month)', o.rs(m_month.expenses), 'salary, rent, utilities…', '', '#expenses', 'list') }}
+  {{ ui.kpi('Net margin (month)', o.rs(m_month.net), 'sales − share − expenses', 'green' if m_month.net >= 0 else 'red', None, 'check') }}
+  {{ ui.kpi('Pending dues', o.rs(m_all.dues), (o.rs(m_all.claimed) ~ ' waiting for approval') if m_all.claimed else 'all time, after approved payments', 'red' if m_all.dues > 0 else 'green', '#dues', 'inbox') }}
+</div>
+{% endif %}
+
+<div class="tabs" role="navigation">
+  {% if moneyok %}<a href="#sales">Sales</a><a href="#dues">Dues &amp; payments</a><a href="#expenses">Expenses</a>{% endif %}
+  <a href="#staff">Staff</a><a href="#closure">Closures</a><a href="#devices">Devices</a><a href="#tickets">Tickets</a>
+  {% if ops_level(me) >= 4 %}<a href="#edit">Edit</a>{% endif %}
+</div>
+
+{% if moneyok %}
+<div class="grid g-2">
+  <section class="card" id="sales">
+    <div class="card-head"><h2>🧾 Daily sales</h2></div>
+    <form method="post" action="{{ url_for('ops.sales_entry', sid=st.id) }}" class="stack">{{ o.csrf() }}
+      <div class="grid g-3">
+        <label>Date<input type="date" name="day" value="{{ today }}" max="{{ today }}" required></label>
+        <label>Total sales ₹<input name="gross" inputmode="decimal" required placeholder="0" data-share-calc="{{ st.share_pct }}"></label>
+        <label>Customers<input name="customers" type="number" min="0" inputmode="numeric"></label>
+      </div>
+      <p class="small muted" data-share-out>Divya Anubhuti share ({{ st.share_pct|round(1) }}%) is calculated and added to dues automatically.</p>
+      <label>Note (optional)<input name="note" maxlength="500"></label>
+      <button class="btn primary">Save sales</button>
+    </form>
+    <div class="table-wrap top-gap"><table class="tbl">
+      <thead><tr><th>Date</th><th class="num">Sales</th><th class="num">Cust.</th><th class="num">DA share</th><th>By</th></tr></thead>
+      <tbody>{% for x in sales %}<tr><td>{{ x.day|nicedate }}</td><td class="num">{{ o.rs(x.gross) }}</td><td class="num">{{ x.customers if x.customers is not none else '—' }}</td><td class="num">{{ o.rs(x.share_amount) }}</td><td class="tiny muted">{{ x.by_name or "" }}{% if x.updated_at %} · edited{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5" class="muted small">No sales entered yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+
+  <section class="card" id="dues">
+    <div class="card-head"><h2>💳 Dues &amp; payments</h2></div>
+    <dl class="kv">
+      <dt>Total DA share (all time)</dt><dd>{{ o.rs(m_all.share) }}</dd>
+      <dt>Approved payments</dt><dd>− {{ o.rs(m_all.approved) }}</dd>
+      <dt><b>Pending dues</b></dt><dd class="{{ 'neg' if m_all.dues > 0 }}"><b>{{ o.rs(m_all.dues) }}</b></dd>
+      {% if m_all.claimed %}<dt>Paid, waiting for approval</dt><dd>{{ o.rs(m_all.claimed) }}</dd>{% endif %}
+    </dl>
+    {% if upi %}<p class="small top-gap">Pay to <b>{{ upi }}</b>{% if pay_note %} · {{ pay_note }}{% endif %}</p>{% endif %}
+    <details class="top-gap" {{ 'open' if m_all.dues > 0 and me.role == 'franchise' }}>
+      <summary><b>I've paid — send for approval</b></summary>
+      <form method="post" action="{{ url_for('ops.payment_claim', sid=st.id) }}" enctype="multipart/form-data" class="stack top-gap">{{ o.csrf() }}
+        <div class="grid g-2">
+          <label>Amount ₹<input name="amount" inputmode="decimal" required value="{{ (m_all.dues - m_all.claimed)|round|int if m_all.dues - m_all.claimed > 0 else '' }}"></label>
+          <label>Paid on<input type="date" name="paid_on" value="{{ today }}" max="{{ today }}"></label>
+          <label>How<select name="mode" required>{% for m in PAY_MODES %}<option>{{ m }}</option>{% endfor %}</select></label>
+          <label>UTR / reference<input name="reference" maxlength="120"></label>
+        </div>
+        <label>Screenshot / receipt (optional)<input type="file" name="proof" accept=".pdf,image/*"></label>
+        <button class="btn primary">Send for approval</button>
+        <p class="tiny muted">Dues reduce only after a supervisor or the central team approves (maker-checker).</p>
+      </form>
+    </details>
+    <div class="table-wrap top-gap"><table class="tbl">
+      <thead><tr><th>Paid on</th><th class="num">Amount</th><th>Status</th></tr></thead>
+      <tbody>{% for p in payments %}<tr><td>{{ p.paid_on|nicedate }}<div class="tiny muted">{{ p.mode }}{% if p.reference %} · {{ p.reference }}{% endif %}{% if p.proof %} · <a href="{{ url_for('ops.payment_proof', pid=p.id) }}" target="_blank" rel="noopener">proof</a>{% endif %}</div></td><td class="num">{{ o.rs(p.amount) }}</td><td>{{ o.pay_chip(p.status) }}{% if p.reviewer %}<div class="tiny muted">{{ p.reviewer }}{% if p.review_note %}: {{ p.review_note }}{% endif %}</div>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted small">No payments yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+</div>
+
+<section class="card" id="expenses">
+  <div class="card-head"><h2>📒 Expenses</h2><span class="small muted">This month: {{ o.rs(m_month.expenses) }}</span></div>
+  <form method="post" action="{{ url_for('ops.expense_entry', sid=st.id) }}" class="row-form">{{ o.csrf() }}
+    <input type="date" name="day" value="{{ today }}" max="{{ today }}" aria-label="Date">
+    <select name="category" required aria-label="Type">{% for c in EXPENSE_CATS %}<option>{{ c }}</option>{% endfor %}</select>
+    <input name="amount" inputmode="decimal" placeholder="Amount ₹" required aria-label="Amount">
+    <input name="note" placeholder="Note (optional)" maxlength="300" aria-label="Note">
+    <button class="btn">Add expense</button>
+  </form>
+  <div class="table-wrap top-gap"><table class="tbl">
+    <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Note</th><th></th></tr></thead>
+    <tbody>{% for e in expenses %}<tr><td>{{ e.day|nicedate }}</td><td>{{ e.category }}</td><td class="num">{{ o.rs(e.amount) }}</td><td class="small">{{ e.note or '' }}</td>
+      <td>{% if ops_level(me) >= 4 or e.entered_by == me.id %}<form method="post" action="{{ url_for('ops.expense_delete', eid=e.id) }}">{{ o.csrf() }}<button class="link small danger-link" data-confirm="Remove this expense?">remove</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted small">No expenses recorded.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<div class="grid g-2">
+  <section class="card" id="staff">
+    <div class="card-head"><h2>👥 Staff today</h2>{% if ops_level(me) >= 2 %}<a class="small" href="{{ url_for('ops.people') }}">Add staff</a>{% endif %}</div>
+    {% if staff %}
+    <form method="post" action="{{ url_for('ops.attendance') }}">{{ o.csrf() }}<input type="hidden" name="action" value="mark"><input type="hidden" name="day" value="{{ today }}">
+    <div class="att-list">
+    {% for p in staff if p.active %}
+      {% set a = att.get(p.id) %}
+      <div class="att-row">
+        <a href="{{ url_for('ops.person', uid=p.id) }}"><b>{{ p.full_name }}</b></a>
+        <span class="tiny muted">{% if a and a.check_in %}in {{ a.check_in[11:16] }}{% if a.check_out %} · out {{ a.check_out[11:16] }}{% endif %}{% endif %}{% if streak[p.id] >= 2 %} <span class="chip tiny warn">{{ streak[p.id] }} days off in a row</span>{% endif %}</span>
+        {% if run and me.role != 'staff' %}
+        <select name="st_{{ p.id }}" aria-label="Attendance of {{ p.full_name }}"><option value="">—</option>{% for k, v in ATTENDANCE.items() %}<option value="{{ k }}" {{ 'selected' if a and a.status == k }}>{{ v }}</option>{% endfor %}</select>
+        {% else %}<span class="chip tiny">{{ ATTENDANCE.get(a.status, 'Not marked') if a else 'Not marked' }}</span>{% endif %}
+      </div>
+    {% endfor %}
+    </div>
+    {% if run and me.role != 'staff' %}<button class="btn small top-gap">Save attendance</button>{% endif %}
+    </form>
+    {% else %}<p class="muted small">No staff at this station yet.</p>{% endif %}
+    <h3 class="top-gap">Opening log</h3>
+    <div class="table-wrap"><table class="tbl compact">
+      <thead><tr><th>Day</th><th>Opened</th><th>Closed</th></tr></thead>
+      <tbody>{% for d in days %}<tr><td>{{ d.day|nicedate }}</td><td>{{ d.opened_at[11:16] if d.opened_at else '—' }}</td><td>{{ d.closed_at[11:16] if d.closed_at else '—' }}</td></tr>{% else %}<tr><td colspan="3" class="muted small">No days yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+
+  <section class="card" id="closure">
+    <div class="card-head"><h2>⛔ Closures</h2></div>
+    {% if moneyok and not open_closure and st.status != 'closed_perm' %}
+    <details>
+      <summary><b>Report a closure</b></summary>
+      <form method="post" class="stack top-gap">{{ o.csrf() }}<input type="hidden" name="action" value="closure"><input type="hidden" name="anchor" value="closure">
+        <div class="pill-choice">{% for k, v in CLOSURE_KINDS.items() %}<label><input type="radio" name="kind" value="{{ k }}" required {{ 'checked' if loop.first }}><span>{{ v }}</span></label>{% endfor %}</div>
+        <label>Exact reason (compulsory)<textarea name="reason" rows="2" required maxlength="1000" placeholder="e.g. Mall closed for renovation / staff unavailable / power cut"></textarea></label>
+        <div class="grid g-2">
+          <label>From<input type="date" name="start_day" value="{{ today }}"></label>
+          <label>Until (scheduled closures)<input type="date" name="end_day"></label>
+        </div>
+        <span class="field-label">Will the station reopen?</span>
+        <div class="pill-choice"><label><input type="radio" name="will_reopen" value="yes" required><span>Yes</span></label><label><input type="radio" name="will_reopen" value="no"><span>No</span></label></div>
+        <label>Expected reopening date<input type="date" name="reopen_day" min="{{ today }}"></label>
+        <button class="btn danger">Record closure</button>
+      </form>
+    </details>
+    {% endif %}
+    <div class="table-wrap top-gap"><table class="tbl compact">
+      <thead><tr><th>Type</th><th>When</th><th>Reason</th><th>Reopen</th></tr></thead>
+      <tbody>{% for c in closures %}<tr><td>{{ CLOSURE_KINDS[c.kind] }}{% if c.ended_at %}<div class="tiny muted">ended {{ c.ended_at|nicedate }}</div>{% endif %}</td><td class="small">{{ c.start_day|nicedate }}{% if c.end_day and c.end_day != c.start_day %} – {{ c.end_day|nicedate }}{% endif %}</td><td class="small">{{ c.reason }}<div class="tiny muted">{{ c.by_name }}</div></td><td class="small">{{ (c.reopen_day|nicedate) if c.will_reopen else 'No' }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted small">No closures recorded.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+</div>
+
+<div class="grid g-2">
+  <section class="card" id="devices">
+    <div class="card-head"><h2>🥽 Devices here</h2>{% if ops_level(me) >= 2 %}<a class="small" href="{{ url_for('ops.inventory') }}">Stock ledger</a>{% endif %}</div>
+    {% if devices %}
+    <form method="post">{{ o.csrf() }}<input type="hidden" name="action" value="faulty"><input type="hidden" name="anchor" value="devices">
+      <div class="table-wrap"><table class="tbl compact">
+        <thead><tr><th>Item</th><th class="num">Deployed</th><th class="num">Working</th><th class="num">Not working</th></tr></thead>
+        <tbody>{% for d in devices %}<tr><td>{{ d.item.name }}</td><td class="num">{{ d.deployed }}</td><td class="num">{{ d.deployed - d.faulty }}</td>
+          <td class="num">{% if run %}<input class="num-in" type="number" name="faulty_{{ d.item.id }}" min="0" max="{{ d.deployed }}" value="{{ d.faulty }}" aria-label="Not working {{ d.item.name }}">{% else %}{{ d.faulty }}{% endif %}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% if run %}<button class="btn small top-gap">Update device status</button>{% endif %}
+    </form>
+    {% else %}<p class="muted small">No devices sent to this station yet.</p>{% endif %}
+  </section>
+  <section class="card" id="tickets">
+    <div class="card-head"><h2>🛠 Tickets</h2><a class="small" href="{{ url_for('ops.tickets') }}#new">Raise a ticket</a></div>
+    {% for t in tickets %}
+      <a class="mini-row" href="{{ url_for('ops.ticket', tid=t.id) }}"><b>#{{ t.id }} {{ t.title }}</b><span class="tiny muted">{{ t.category }} · {{ t.raised_at|nicedt }}</span>{{ o.ticket_chip(t) }}</a>
+    {% else %}<p class="muted small">No tickets.</p>{% endfor %}
+  </section>
+</div>
+
+{% if ops_level(me) >= 4 %}
+<section class="card" id="edit">
+  <details>
+    <summary><h2 class="inline">✏️ Edit station (master edit)</h2></summary>
+    <form method="post" class="stack top-gap">{{ o.csrf() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="anchor" value="edit">
+      {{ sf.station_fields(st) }}
+      <label>Status<select name="status"><option value="active" {{ 'selected' if st.status == 'active' }}>Active (IN)</option><option value="closed_perm" {{ 'selected' if st.status == 'closed_perm' }}>Permanently closed (OUT)</option></select></label>
+      <button class="btn primary">Save station</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

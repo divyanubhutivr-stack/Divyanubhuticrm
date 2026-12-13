@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Partners & payments{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Franchise partners &amp; payments</h1>
+  <p class="muted">Every converted lead, what they have paid and how far their centre setup has got.</p></div>
+  {% if me.role in SALES_ADMINS %}<a class="btn" href="{{ url_for('export_payments') }}">{{ ui.icon('download', 16) }} Export payments</a>{% endif %}
+</div>
+
+<div class="kpis">
+  {{ ui.kpi('Partners', totals.count, live ~ ' centres live', 'plum', None, 'users') }}
+  {{ ui.kpi('Total deal value', totals.deal|lakh, 'booked', '', None, 'rupee') }}
+  {{ ui.kpi('Collected', totals.paid|lakh, pct(totals.paid, totals.deal) ~ '% of deal value', 'green', None, 'check') }}
+  {{ ui.kpi('Pending', totals.pending|lakh, overdue|length ~ ' overdue', 'red' if overdue else '', None, 'clock') }}
+</div>
+
+<div class="grid g-2">
+  <section class="card">
+    <div class="card-head"><h2>Payment status</h2></div>
+    {{ ui.donut([('Fully paid', by_status['Fully paid'], '#1F9D63'), ('Partially paid', by_status['Partially paid'], '#E7A319'), ('Payment pending', by_status['Payment pending'], '#D64545')], totals.count, 'partners', 130) }}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Overdue payments</h2></div>
+    {% for r in overdue %}
+      <a class="mini-row" href="{{ url_for('lead_detail', lead_id=r.id) }}#payments"><span class="date-tile red"><b>{{ r.payment_due_on[8:10] }}</b><small>{{ r.payment_due_on[5:7] }}/{{ r.payment_due_on[2:4] }}</small></span>
+        <span><b>{{ r.name }}</b><br><span class="small muted">Balance {{ ((r.deal_value or 0) - (r.paid or 0))|inr }} · due {{ r.payment_due_on|nicedate }}</span></span></a>
+    {% else %}<p class="muted small">No overdue payments 👍</p>{% endfor %}
+  </section>
+</div>
+
+<div class="tabs">
+  <a href="{{ url_for('partners') }}" class="{{ 'on' if not show }}">All <span class="tab-n">{{ totals.count }}</span></a>
+  {% for s, n in by_status.items() %}<a href="{{ url_for('partners', show=s) }}" class="{{ 'on' if show == s }}">{{ s }} <span class="tab-n">{{ n }}</span></a>{% endfor %}
+</div>
+
+<div class="card table-wrap flush">
+<table class="tbl">
+  <thead><tr><th>Partner</th><th>Model</th><th class="num">Deal</th><th class="num">Received</th><th class="num">Balance</th><th>Paid</th><th>Next due</th><th>Setup</th><th>Closer</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    {% set bal = (r.deal_value or 0) - (r.paid or 0) %}
+    {% set ps = payment_status(r) %}
+    {% set steps = (r.checklist|fromjson)|length %}
+    <tr>
+      <td><a class="who" href="{{ url_for('lead_detail', lead_id=r.id) }}#payments">{{ ui.avatar(r.name, 'sm') }}<span><b>{{ r.name }}</b><br><span class="small muted">{{ r.city or '' }} · since {{ r.converted_at|nicedate }}</span></span></a></td>
+      <td class="small">{{ r.deal_model }}</td>
+      <td class="num">{{ r.deal_value|inr }}</td>
+      <td class="num good">{{ r.paid|inr }}</td>
+      <td class="num {{ 'bad' if bal > 0 }}">{{ [bal,0]|max|inr }}</td>
+      <td style="min-width:130px">{{ ui.bar(pct(r.paid, r.deal_value), 'green') }}<span class="chip tiny pay-{{ ps|slug }}">{{ ps }}</span></td>
+      <td class="small {{ 'bad' if r.payment_due_on and r.payment_due_on < today and bal > 0 }}">{{ r.payment_due_on|nicedate if r.payment_due_on and bal > 0 else '—' }}</td>
+      <td style="min-width:110px">{{ ui.bar(pct(steps, checklist_len)) }}<span class="tiny muted">{{ steps }}/{{ checklist_len }}{% if 'live' in r.checklist|fromjson %} · live 🎉{% endif %}</span></td>
+      <td class="small">{{ r.s2_name or '—' }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="empty">No partners yet. When a closer marks a lead “Converted” it appears here.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

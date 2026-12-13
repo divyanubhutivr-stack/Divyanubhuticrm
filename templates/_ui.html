@@ -1,0 +1,183 @@
+{# ---------- Shared UI pieces: icons, chips, charts ---------- #}
+
+{% macro icon(name, size=18) -%}
+<svg class="ic" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'home' %}<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>
+{%- elif name == 'phone' %}<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>
+{%- elif name == 'users' %}<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>
+{%- elif name == 'list' %}<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>
+{%- elif name == 'columns' %}<rect x="3" y="3" width="5" height="18" rx="1.5"/><rect x="10" y="3" width="5" height="12" rx="1.5"/><rect x="17" y="3" width="4" height="8" rx="1.5"/>
+{%- elif name == 'inbox' %}<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>
+{%- elif name == 'rupee' %}<path d="M6 3h12M6 8h12M6 13h3a5 5 0 0 0 0-10"/><path d="m6 13 8.5 8"/>
+{%- elif name == 'chart' %}<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>
+{%- elif name == 'upload' %}<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>
+{%- elif name == 'team' %}<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>
+{%- elif name == 'logout' %}<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>
+{%- elif name == 'bell' %}<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>
+{%- elif name == 'search' %}<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+{%- elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
+{%- elif name == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{%- elif name == 'mic' %}<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>
+{%- elif name == 'book' %}<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>
+{%- elif name == 'check' %}<path d="M20 6 9 17l-5-5"/>
+{%- elif name == 'whatsapp' %}<path d="M3 21l1.6-4.8A9 9 0 1 1 8 19.6z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.2-2-1-1 .8a4 4 0 0 1-2-2l.8-1-1-2z"/>
+{%- elif name == 'edit' %}<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>
+{%- elif name == 'menu' %}<path d="M4 6h16M4 12h16M4 18h16"/>
+{%- elif name == 'download' %}<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>
+{%- elif name == 'grad' %}<path d="M22 10 12 5 2 10l10 5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>
+{%- elif name == 'arrow' %}<path d="M5 12h14M13 6l6 6-6 6"/>
+{%- endif %}
+</svg>
+{%- endmacro %}
+
+{% macro logo(size=40) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" aria-hidden="true">
+  <rect x="4" y="14" width="56" height="34" rx="13" fill="none" stroke="#EE6A1F" stroke-width="5"/>
+  <path d="M14 31c5-8 11-11 18-11s13 3 18 11c-5 8-11 11-18 11s-13-3-18-11z" fill="#4A2766"/>
+  <circle cx="32" cy="31" r="6.5" fill="#EE6A1F"/><circle cx="34" cy="29" r="2" fill="#fff"/>
+  <path d="M26 48l6 7 6-7" fill="#EE6A1F"/>
+</svg>
+{%- endmacro %}
+
+{% set TEMP_COLORS = {'Cold':'#5B8DEF','Normal':'#9A92A6','Hot':'#EE6A1F','Very Important':'#D63B4A','Premium':'#B8860B'} %}
+{% set TEMP_ICONS = {'Cold':'❄️','Normal':'•','Hot':'🔥','Very Important':'⚡','Premium':'👑'} %}
+
+{% macro temp_chip(t) -%}
+{% if t %}<span class="chip temp t-{{ t|slug }}">{{ TEMP_ICONS.get(t, '') }} {{ t }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro phase_chip(p, status=None) -%}
+<span class="chip phase ph-{{ p }}">{{ PHASES.get(p, p) }}{% if status and status != PHASES.get(p) %} · {{ status }}{% endif %}</span>
+{%- endmacro %}
+
+{% macro calls_badge(c, big=False) -%}
+<span class="calls-badge {{ 'zero' if not c.call_count }} {{ 'big' if big }}" title="Times called">
+  {{ icon('phone', 13 if not big else 16) }} {% if c.call_count %}{{ c.call_count }}× called{% else %}Never called{% endif %}
+  {% if c.retry_count %}<em class="miss">{{ c.retry_count }} missed in a row</em>{% endif %}
+</span>
+{%- endmacro %}
+
+{% macro flags(c, compact=False) -%}
+<span class="flags">
+{% for f, (label, ic) in FLAGS.items() %}
+  {% set v = c[f] %}
+  <span class="flag {{ 'yes' if v == 1 else 'no' if v == 0 else 'unk' }}" title="{{ label }}: {{ 'Yes' if v == 1 else 'No' if v == 0 else 'not asked yet' }}">{{ ic }}{% if not compact %} {{ label }}{% endif %}</span>
+{% endfor %}
+</span>
+{%- endmacro %}
+
+{% macro due_chip(c) -%}
+{% if c.next_action_at %}
+  <span class="due {{ 'over' if c.next_action_at <= now_s else '' }}" data-countdown="{{ c.next_action_at|iso }}">
+    {{ icon('clock', 13) }} {{ c.next_action_type or 'Call' }} · {{ c.next_action_at|nicedt }}
+  </span>
+{% endif %}
+{%- endmacro %}
+
+{# --- avatar --- #}
+{% macro avatar(name, cls='') -%}
+<span class="avatar {{ cls }}" style="--h: {{ (name|default('?')|length * 47) % 360 }}">{{ name|initials }}</span>
+{%- endmacro %}
+
+{# --- KPI tile --- #}
+{% macro kpi(label, value, sub='', tone='', href=None, ic=None) -%}
+{% if href %}<a class="kpi {{ tone }}" href="{{ href }}">{% else %}<div class="kpi {{ tone }}">{% endif %}
+  <div class="kpi-top">{% if ic %}<span class="kpi-ic">{{ icon(ic, 18) }}</span>{% endif %}<span class="kpi-label">{{ label }}</span></div>
+  <div class="kpi-value">{{ value }}</div>
+  {% if sub %}<div class="kpi-sub">{{ sub }}</div>{% endif %}
+{% if href %}</a>{% else %}</div>{% endif %}
+{%- endmacro %}
+
+{# --- donut via conic-gradient. items = [(label, value, color)] --- #}
+{% macro donut(items, center_value, center_label, size=150) -%}
+{% set total = items|sum(attribute=1) %}
+{% set ns = namespace(acc=0, stops=[]) %}
+{% for label, value, color in items %}
+  {% set start = ns.acc %}
+  {% set ns.acc = ns.acc + (value / total * 100 if total else 0) %}
+  {% set ns.stops = ns.stops + [color ~ ' ' ~ start|round(2) ~ '% ' ~ ns.acc|round(2) ~ '%'] %}
+{% endfor %}
+<div class="donut-wrap">
+  <div class="donut" style="width:{{ size }}px;height:{{ size }}px;background:{% if total %}conic-gradient({{ ns.stops|join(', ') }}){% else %}#EFE7DD{% endif %}">
+    <div class="donut-hole"><b>{{ center_value }}</b><span>{{ center_label }}</span></div>
+  </div>
+  <ul class="legend">
+    {% for label, value, color in items %}
+      <li><i style="background:{{ color }}"></i>{{ label }} <b>{{ value }}</b>{% if total %}<span class="muted"> {{ pct(value, total) }}%</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{%- endmacro %}
+
+{# --- horizontal bars. items = [(label, value)] --- #}
+{% macro hbars(items, color='var(--brand)', suffix='') -%}
+{% set mx = (items|map(attribute=1)|max) if items else 0 %}
+<div class="hbars">
+{% for label, value in items %}
+  <div class="hbar">
+    <span class="hbar-label">{{ label }}</span>
+    <span class="hbar-track"><span class="hbar-fill" style="width:{{ (value / mx * 100) if mx else 0 }}%;background:{{ color }}"></span></span>
+    <b class="hbar-val">{{ value }}{{ suffix }}</b>
+  </div>
+{% else %}
+  <p class="muted small">No data yet.</p>
+{% endfor %}
+</div>
+{%- endmacro %}
+
+{# --- stacked day columns. days = [{label,dow,reached,missed}] --- #}
+{% macro daybars(days) -%}
+{% set mx = namespace(v=1) %}
+{% for d in days %}{% if d.reached + d.missed > mx.v %}{% set mx.v = d.reached + d.missed %}{% endif %}{% endfor %}
+<div class="daybars">
+{% for d in days %}
+  <div class="daycol" title="{{ d.day|nicedate }}: {{ d.reached }} reached, {{ d.missed }} not reached">
+    <span class="daynum">{{ d.reached + d.missed or '' }}</span>
+    <div class="daystack">
+      <span class="seg missed" style="height:{{ d.missed / mx.v * 100 }}%"></span>
+      <span class="seg reached" style="height:{{ d.reached / mx.v * 100 }}%"></span>
+    </div>
+    <span class="daylabel">{{ d.dow }}<br>{{ d.label }}</span>
+  </div>
+{% endfor %}
+</div>
+<div class="legend inline"><span><i style="background:var(--green)"></i>Reached</span><span><i style="background:#F4C7A9"></i>Not reached</span></div>
+{%- endmacro %}
+
+{# --- ring progress --- #}
+{% macro ring(percent, label, size=112, color='var(--brand)') -%}
+<div class="ring" style="--p:{{ percent }};--c:{{ color }};width:{{ size }}px;height:{{ size }}px">
+  <div class="ring-hole"><b>{{ percent }}%</b><span>{{ label }}</span></div>
+</div>
+{%- endmacro %}
+
+{# --- progress bar --- #}
+{% macro bar(percent, tone='') -%}
+<span class="pbar {{ tone }}"><span style="width:{{ [percent, 100]|min }}%"></span></span>
+{%- endmacro %}
+
+{# --- one lead row card (queue lists) --- #}
+{% macro lead_card(c, show_owner=False, quick=True) -%}
+<div class="lead-card t-border-{{ (c.temperature or 'none')|slug }}">
+  <a class="lead-main" href="{{ url_for('lead_detail', lead_id=c.id) }}">
+    {{ avatar(c.name) }}
+    <span class="lead-text">
+      <b>{{ c.name }}</b>
+      <span class="muted small">{{ c.city or 'City not known' }}{% if c.budget %} · {{ c.budget }}{% endif %}{% if c.location_type %} · {{ c.location_type }}{% endif %}{% if show_owner %} · {{ c.s2_name if c.phase in ('stage2','won') else c.s1_name or 'Unallotted' }}{% endif %}</span>
+      <span class="lead-meta">{{ temp_chip(c.temperature) }} {{ calls_badge(c) }} {{ due_chip(c) }}</span>
+      {% if c.next_action_note %}<span class="small muted">↳ {{ c.next_action_note }}</span>{% endif %}
+    </span>
+  </a>
+  <div class="lead-actions">
+    <a class="btn call" href="tel:{{ c.phone }}" title="Dial {{ c.phone }}">{{ icon('phone', 16) }}<span class="hide-sm"> Call</span></a>
+    {% if quick and can_act(c) %}
+    <form method="post" action="{{ url_for('lead_call', lead_id=c.id) }}" class="quick">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="then" value="{{ 'home' if request.endpoint == 'home' else 'queue' }}">
+      <button class="btn small ghost" name="result" value="Busy" title="Log Busy → retry in 1 hr">Busy</button>
+      <button class="btn small ghost" name="result" value="No answer" title="Log No answer → retry in 2 hrs">No ans</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{%- endmacro %}

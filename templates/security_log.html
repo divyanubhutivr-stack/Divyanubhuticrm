@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Security log{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Admin</span><h1>Security log</h1>
+  <p class="muted">Who logged in, wrong passwords, and every important change — kept for about a year.</p></div>
+  <div class="head-actions">
+    <a class="btn" href="{{ url_for('backups') }}">💾 Backups</a>
+    <form method="post" data-confirm="Clear all login blocks? People blocked for wrong passwords can try again straight away."><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button name="action" value="unlock" class="btn">🔓 Clear login blocks</button></form>
+  </div>
+</div>
+{% if not https %}<div class="flash error">This server is not set to HTTPS (CRM_HTTPS=1). Passwords and call recordings must only travel over https on the internet — see DEPLOY.md.</div>{% endif %}
+<div class="kpis">
+  {{ ui.kpi('Logins (24 h)', stats.logins, 'successful', 'green', None, 'check') }}
+  {{ ui.kpi('Wrong passwords (24 h)', stats.failed, 'attempts', 'gold' if stats.failed else '', None, 'edit') }}
+  {{ ui.kpi('Blocked (24 h)', stats.blocked, 'too many tries', 'red' if stats.blocked else '', None, 'users') }}
+  {{ ui.kpi('Blocked right now', stats.locked_now, 'login IDs', 'red' if stats.locked_now else '', None, 'clock') }}
+</div>
+<form class="card filters" method="get">
+  <select name="action" data-autosubmit><option value="">All events</option>{% for k, v in labels.items() %}<option value="{{ k }}" {{ 'selected' if action == k }}>{{ v }}</option>{% endfor %}</select>
+  <input name="who" value="{{ who }}" placeholder="Login ID or text…">
+  <button class="btn">Filter</button>
+</form>
+<section class="card table-wrap flush">
+  <table class="tbl">
+    <thead><tr><th>When</th><th>Who</th><th>Event</th><th>Details</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="{{ 'row-warn' if r.action in ('login_failed','login_locked','password_change_failed') }}">
+        <td class="nowrap small">{{ r.at|nicedt }}</td>
+        <td class="small">{{ r.username or '—' }}</td>
+        <td class="small"><b>{{ labels.get(r.action, r.action) }}</b></td>
+        <td class="small">{{ r.detail or '' }}</td>
+        <td class="tiny muted">{{ r.ip }}</td>
+      </tr>
+    {% else %}<tr><td colspan="5" class="empty">Nothing logged yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

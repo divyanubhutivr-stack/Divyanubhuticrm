@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Guides & training{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Learn</span><h1>{{ 'Training' if me.role == 'staff' else 'Guides & training' }}</h1>
+  <p class="muted">{% if me.role == 'staff' %}Short lessons on how to pitch, close and behave at the station. Read each one and press “Mark as done”.{% else %}The franchise operational guide and the staff sales training.{% endif %}</p></div>
+  {% if editor %}<a class="btn primary" href="{{ url_for('ops.guide_new') }}">{{ ui.icon('plus', 16) }} New guide</a>{% endif %}
+</div>
+{% if total %}
+<section class="card">
+  <div class="card-head"><h2>Your progress</h2><b>{{ done }} / {{ total }}</b></div>
+  {{ ui.bar(done * 100 / total, 'green' if done >= total else '') }}
+</section>
+{% endif %}
+{% for key, label, rows in groups %}
+<section class="card">
+  <div class="card-head"><h2>{{ '📘' if key == 'franchise' else '🎯' if key == 'staff' else '📄' }} {{ label }}</h2></div>
+  <div class="guide-list">
+  {% for g in rows %}
+    <a class="guide-row {{ 'done' if g.id in read }}" href="{{ url_for('ops.guide', gid=g.id) }}">
+      <span class="g-num">{{ '✓' if g.id in read else loop.index }}</span>
+      <span class="g-text"><b>{{ g.title }}</b>{% if g.goal %}<span class="small muted">{{ g.goal }}</span>{% endif %}</span>
+      {% if g.file or g.video_url %}<span class="chip tiny plum">{{ '🎬 video' if g.video_url or (g.file and g.file.rsplit('.',1)[-1] in ('mp4','webm','mov','m4v')) else '📎 file' }}</span>{% endif %}
+      {% if not g.required %}<span class="chip tiny">reference</span>{% endif %}
+    </a>
+  {% endfor %}
+  </div>
+</section>
+{% else %}
+<section class="card"><p class="empty">No guides yet.</p></section>
+{% endfor %}
+{% if team %}
+<section class="card flush">
+  <div class="card-head pad-head"><h2>Staff training progress</h2></div>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Staff</th><th>Station</th><th>Lessons done</th></tr></thead>
+    <tbody>{% for t in team %}<tr><td><a href="{{ url_for('ops.person', uid=t.id) }}">{{ t.full_name }}</a></td><td>{{ t.station_name }}</td><td style="min-width:160px">{{ ui.bar(t.done * 100 / t.total if t.total else 100, 'green' if t.done >= t.total else '') }} <span class="tiny muted">{{ t.done }}/{{ t.total }}</span></td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

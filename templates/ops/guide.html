@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "_blocks.html" as bl %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}{{ g_.title if g_ else 'New guide' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="small" href="{{ url_for('ops.learn') }}">← All guides</a>
+  {% if g_ %}<span class="eyebrow">{{ GUIDE_AUDIENCES[g_.audience] }}</span><h1>{{ g_.title }}</h1>{% if g_.goal %}<p class="muted">{{ g_.goal }}</p>{% endif %}
+  {% else %}<h1>New guide</h1>{% endif %}</div>
+  {% if editor and g_ and not edit %}<a class="btn" href="{{ url_for('ops.guide', gid=g_.id, edit=1) }}">{{ ui.icon('edit', 16) }} Edit</a>{% endif %}
+</div>
+
+{% if edit %}
+<section class="card">
+  <form method="post" action="{{ url_for('ops.guide', gid=g_.id if g_ else 0) }}" enctype="multipart/form-data" class="stack">
+    {{ o.csrf() }}
+    <div class="grid g-2">
+      <label>Title<input name="title" required maxlength="150" value="{{ g_.title if g_ else '' }}"></label>
+      <label>For
+        <select name="audience">{% for k, v in GUIDE_AUDIENCES.items() %}<option value="{{ k }}" {{ 'selected' if g_ and g_.audience == k }}>{{ v }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <label>One-line goal<input name="goal" maxlength="300" value="{{ g_.goal if g_ and g_.goal else '' }}"></label>
+    <label>Content<textarea name="body" rows="18" class="mono">{{ g_.body if g_ else '' }}</textarea></label>
+    <details class="small"><summary>How to format</summary><table class="tbl">{% for a, b in help %}<tr><td><code>{{ a }}</code></td><td>{{ b }}</td></tr>{% endfor %}</table></details>
+    <div class="grid g-2">
+      <label>Video link (YouTube / Google Drive, optional)<input name="video_url" value="{{ g_.video_url if g_ and g_.video_url else '' }}" placeholder="https://youtu.be/…"></label>
+      <label>Attach a file (PDF, video, image, Word, PowerPoint)<input type="file" name="file">{% if g_ and g_.file %}<span class="hint">Current: {{ g_.file_name }} · <label class="inline"><input type="checkbox" name="remove_file" value="1"> remove</label></span>{% endif %}</label>
+    </div>
+    <label class="inline"><input type="checkbox" name="required" value="1" {{ 'checked' if not g_ or g_.required }}> Part of the training (counts in progress)</label>
+    <div class="btn-row"><button class="btn primary">Save</button>{% if g_ %}<a class="btn ghost" href="{{ url_for('ops.guide', gid=g_.id) }}">Cancel</a>{% endif %}</div>
+  </form>
+  {% if g_ %}
+  <form method="post" action="{{ url_for('ops.guide', gid=g_.id) }}" class="right-form">{{ o.csrf() }}<input type="hidden" name="action" value="delete"><button class="btn small danger" data-confirm="Delete this guide for everyone?">Delete guide</button></form>
+  {% endif %}
+</section>
+{% else %}
+<section class="card module-body">
+  {% if embed %}<div class="embed"><iframe src="{{ embed }}" allowfullscreen loading="lazy" title="Video"></iframe></div>{% endif %}
+  {% if file_kind == 'video' %}<video class="sop-video" controls preload="metadata" src="{{ url_for('ops.guide_file', gid=g_.id) }}"></video>
+  {% elif file_kind == 'image' %}<img class="sop-img" src="{{ url_for('ops.guide_file', gid=g_.id) }}" alt="{{ g_.title }}">
+  {% elif file_kind %}<p><a class="btn" href="{{ url_for('ops.guide_file', gid=g_.id) }}" target="_blank" rel="noopener">{{ ui.icon('download', 16) }} Open {{ g_.file_name }}</a></p>{% endif %}
+  {{ bl.render_blocks(blocks) }}
+</section>
+<div class="btn-row spread">
+  {% if prev %}<a class="btn ghost" href="{{ url_for('ops.guide', gid=prev.id) }}">← {{ prev.title }}</a>{% else %}<span></span>{% endif %}
+  {% if read %}<span class="chip green">✓ Done {{ read.read_at|nicedate }}</span>
+    {% if nxt %}<a class="btn" href="{{ url_for('ops.guide', gid=nxt.id) }}">{{ nxt.title }} →</a>{% endif %}
+  {% else %}
+    <form method="post" action="{{ url_for('ops.guide_read', gid=g_.id) }}">{{ o.csrf() }}<button class="btn primary big">✓ Mark as done{% if nxt %} &amp; next{% endif %}</button></form>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

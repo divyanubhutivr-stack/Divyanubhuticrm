@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}My Day{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>My Day</h1>
+    <p class="muted">Namaste {{ me.full_name }} · {{ ROLES[me.role] }} · {{ today|nicedate }}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn primary big-sm" href="{{ url_for('leads', view='queue') }}">{{ ui.icon('phone', 16) }} Start calling ({{ k.due + k.never }})</a>
+  </div>
+</div>
+
+<div class="hero-row">
+  <section class="card progress-card">
+    {{ ui.ring(pct(k.touched, k.allotted), 'worked on', 120) }}
+    <div>
+      <h2>{{ k.allotted }} leads allotted to you</h2>
+      <div class="split-bar">
+        {% set done_w = pct(k.done, k.allotted) %}{% set active_w = pct(k.active - k.never, k.allotted) %}{% set new_w = pct(k.never, k.allotted) %}{% set lost_w = pct(k.lost, k.allotted) %}
+        <span class="s-done" style="width:{{ done_w }}%" title="{{ 'Transferred' if me.role == 'stage1' else 'Converted' }}"></span>
+        <span class="s-active" style="width:{{ active_w }}%" title="In progress"></span>
+        <span class="s-new" style="width:{{ new_w }}%" title="Not called yet"></span>
+        <span class="s-lost" style="width:{{ lost_w }}%" title="Closed"></span>
+      </div>
+      <div class="legend inline">
+        <span><i class="s-done"></i>{{ 'Transferred' if me.role == 'stage1' else 'Converted' }} <b>{{ k.done }}</b></span>
+        <span><i class="s-active"></i>In progress <b>{{ k.active - k.never }}</b></span>
+        <span><i class="s-new"></i>Not called yet <b>{{ k.never }}</b></span>
+        <span><i class="s-lost"></i>Closed <b>{{ k.lost }}</b></span>
+      </div>
+      <p class="small muted">You have made <b>{{ k.calls_total }}</b> calls on your leads so far.</p>
+    </div>
+  </section>
+  <div class="kpis compact">
+    {{ ui.kpi('Due now', k.due, 'overdue + due', 'red' if k.due else '', url_for('leads', view='queue'), 'bell') }}
+    {{ ui.kpi('Later today', k.later, 'scheduled', '', url_for('leads', view='followup'), 'clock') }}
+    {{ ui.kpi('Calls today', k.calls_today, k.reached_today ~ ' reached', 'brand', None, 'phone') }}
+    {{ ui.kpi('Talk time', k.talk_today|dur, 'today', 'plum', None, 'mic') }}
+  </div>
+</div>
+
+<div class="grid g-3-2">
+  <div>
+    <section class="card" data-tour="call-now">
+      <div class="card-head"><h2>🔔 Call now <span class="count-pill red">{{ due|length }}</span></h2><a class="small" href="{{ url_for('leads', view='queue') }}">Full queue →</a></div>
+      {% for c in due %}{{ ui.lead_card(c) }}{% else %}<p class="empty">🎉 Nothing overdue. Great work!</p>{% endfor %}
+    </section>
+    {% if fresh %}
+    <section class="card" data-tour="new-leads">
+      <div class="card-head"><h2>✨ New leads — not called yet <span class="count-pill">{{ k.never }}</span></h2><a class="small" href="{{ url_for('leads', view='new') }}">All new →</a></div>
+      {% for c in fresh %}{{ ui.lead_card(c) }}{% endfor %}
+    </section>
+    {% endif %}
+    {% if later %}
+    <section class="card">
+      <div class="card-head"><h2>⏰ Later today</h2></div>
+      {% for c in later %}{{ ui.lead_card(c, quick=False) }}{% endfor %}
+    </section>
+    {% endif %}
+  </div>
+  <div>
+    {% if money %}
+    <section class="card">
+      <div class="card-head"><h2>My partner payments</h2></div>
+      <div class="rev">{{ ui.ring(pct(money.paid, money.deal), 'collected', 100, 'var(--green)') }}
+        <div class="rev-lines"><div>Collected <b>{{ money.paid|inr }}</b></div><div>Pending <b>{{ ((money.deal or 0)-(money.paid or 0))|inr }}</b></div></div></div>
+    </section>
+    {% endif %}
+    <section class="card">
+      <div class="card-head"><h2>Meetings coming up</h2></div>
+      {% for c in meetings %}
+        <a class="mini-row" href="{{ url_for('lead_detail', lead_id=c.id) }}">
+          <span class="date-tile"><b>{{ c.next_action_at[8:10] }}</b><small>{{ c.next_action_at[11:16] }}</small></span>
+          <span><b>{{ c.name }}</b><br><span class="small muted">{{ c.next_action_type }} · {{ c.next_action_at|nicedt }}</span></span>
+        </a>
+      {% else %}<p class="muted small">No meetings in the next week.</p>{% endfor %}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>My calls this week</h2></div>
+      {{ ui.daybars(days) }}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>My active leads</h2></div>
+      {% set titems = [] %}
+      {% for t, n in temps %}{% set _ = titems.append((t, n, ui.TEMP_COLORS[t])) %}{% endfor %}
+      {% if temp_unknown %}{% set _ = titems.append(('Not rated', temp_unknown, '#E7DED3')) %}{% endif %}
+      {{ ui.donut(titems, k.active, 'active', 120) }}
+      <h3 class="mt">By status</h3>
+      {{ ui.hbars(status_rows|map('list')|list, 'var(--plum-2)') }}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Recent activity</h2></div>
+      {% include "_activity.html" %}
+    </section>
+  </div>
+</div>
+{% endblock %}

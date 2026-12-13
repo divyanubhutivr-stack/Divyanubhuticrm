@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Team activity{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Business development</span><h1>Team activity</h1>
+  <p class="muted">What Category 1, 2 and 3 are doing{{ ' (view only)' if me.role == 'stage2' }}.</p></div>
+  <form method="get" class="row-actions"><input type="date" name="day" value="{{ day }}" data-autosubmit></form>
+</div>
+{% set cats = [('stage1', 'Category 1 · First Impression', 'c1'), ('stage2', 'Category 2 · Closing Team', 'c2'), ('stage3', 'Category 3 · Field meetings', 'c3')] %}
+<div class="grid g-2">
+<div>
+{% for role, title, cls in cats %}
+  {% set ps = people|selectattr('role', 'equalto', role)|list %}
+  <section class="card" data-tour="ta-{{ cls }}">
+    <div class="card-head"><h2><span class="cat-chip {{ cls }}">{{ title }}</span></h2><span class="small muted">{{ ps|length }} people</span></div>
+    {% if ps %}
+    <table class="tbl">
+      <thead><tr><th>Name</th>{% if role == 'stage3' %}<th>Meetings</th><th>Results saved</th>{% else %}<th>Calls</th><th>Talk time</th><th>{{ 'Transfers' if role == 'stage1' else 'Converted' }}</th><th>Working on</th>{% endif %}</tr></thead>
+      <tbody>{% for p in ps %}
+        <tr><td class="td-main"><b>{{ p.full_name }}</b>{% if p.last_call and role != 'stage3' %}<br><span class="tiny muted">last call {{ p.last_call|nicedt }}</span>{% endif %}</td>
+        {% if role == 'stage3' %}<td>{{ p.meetings }}</td><td>{{ p.met }}</td>
+        {% else %}<td><b>{{ p.calls }}</b></td><td>{{ p.talk|dur if p.talk else '—' }}</td><td>{{ p.transfers if role == 'stage1' else p.won }}</td><td>{{ p.active }} leads</td>{% endif %}</tr>
+      {% endfor %}</tbody>
+    </table>
+    {% else %}<p class="empty">Nobody in this category yet.</p>{% endif %}
+  </section>
+{% endfor %}
+</div>
+<section class="card" data-tour="ta-feed">
+  <div class="card-head"><h2>Live feed</h2><a class="small" href="{{ url_for('transcripts') }}">All transcripts →</a></div>
+  {% if feed %}
+  <ul class="act-feed">{% for f in feed %}
+    <li><span class="af-ic">{{ '📞' if f.t == 'call' else {'transfer':'🤝','won':'🎉','lost':'✕','meeting':'📍','assign2':'🎯'}.get(f.what, '•') }}</span>
+      <div class="af-body">
+        <b>{{ f.who }}</b> <span class="cat-chip {{ {'stage1':'c1','stage2':'c2','stage3':'c3'}[f.role] }}">{{ ROLE_CATEGORY.get(f.role) }}</span>
+        <span class="small">{% if f.t == 'call' %}called <a href="{{ url_for('lead_detail', lead_id=f.lead_id) }}">{{ f.lead }}</a> · {{ f.what }}{% if f.dur %} · {{ f.dur|dur }}{% endif %}{% else %}<a href="{{ url_for('lead_detail', lead_id=f.lead_id) }}">{{ f.lead }}</a> · {{ f.note }}{% endif %}</span>
+        {% if f.t == 'call' and f.note %}<div class="small muted clamp">{{ f.note }}</div>{% endif %}
+        <div class="tiny muted">{{ f.at|nicedt }}{% if f.has_tr %} · <a href="{{ url_for('call_transcript', call_id=f.id) }}">📝 transcript</a>{% endif %}</div>
+      </div></li>
+  {% endfor %}</ul>
+  {% else %}<p class="empty">Nothing yet on this day.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

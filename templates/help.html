@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Guides{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Help</span><h1>Guided tours</h1>
+  <p class="muted">Short walk-throughs with arrows that show what each part of a screen does. Each one starts by itself the first time you open that screen; watch it again any time with the <b>▶ Page tour</b> button at the top of every screen.</p></div>
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn">↺ Show all guides again</button></form>
+</div>
+<section class="card install-tip">
+  <h2>📱 Use it like an app on your phone</h2>
+  <div class="row2">
+    <p class="small"><b>Android (Chrome):</b> open the CRM, tap <b>⋮</b> at the top right, then <b>Add to Home screen</b> / <b>Install app</b>.</p>
+    <p class="small"><b>iPhone (Safari):</b> open the CRM, tap <b>Share ⬆</b>, then <b>Add to Home Screen</b>.</p>
+  </div>
+  <p class="tiny muted">The Divya CRM icon then opens full-screen like any app. On a phone, your main screens are in the bar at the bottom; tap <b>☰ Menu</b> for everything else.</p>
+</section>
+<section class="card">
+  <div class="help-list">
+    {% for t in items %}
+    <div class="help-item {{ 'done' if t.done }}">
+      <b>{{ t.title }}</b>
+      <span class="small muted">{{ t.first }}</span>
+      <span class="tiny muted">{{ t.n }} step{{ '' if t.n == 1 else 's' }}{% if t.done %} · ✓ seen{% endif %}</span>
+      {% if t.url %}<a class="btn small primary" href="{{ t.url }}">▶ Start this guide</a>
+      {% else %}<span class="tiny muted">Starts when you open that screen.</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Agreements & KYC{% endblock %}
+{% macro doc_block(row, title, sub) %}
+<div class="kyc-person {{ 'kyc-missing' if row.missing else 'kyc-ok' }}" id="u{{ row.p.id }}">
+  <div class="kyc-head"><div><b>{{ title }}</b>{% if sub %}<div class="tiny muted">{{ sub }}</div>{% endif %}</div>
+    {% if row.missing %}<span class="chip warn">Missing: {{ row.missing|map('extract', DOC_TYPES)|join(', ') }}</span>{% else %}<span class="chip green">✓ All required uploaded</span>{% endif %}</div>
+  <ul class="kyc-docs">
+    {% for need in row.need %}{% set have = row.docs|selectattr('doc_type', 'equalto', need)|list %}
+      <li><span>{{ DOC_TYPES[need] }}</span>{% if have %}<a class="small" href="{{ url_for('ops.doc_file', did=have[0].id) }}" target="_blank" rel="noopener">View</a> {{ o.doc_chip(have[0].status) }}{% if have[0].status == 'rejected' and have[0].note %}<span class="tiny bad">{{ have[0].note }}</span>{% endif %}{% else %}<span class="chip tiny red">not uploaded</span>{% endif %}</li>
+    {% endfor %}
+    {% for d in row.docs if d.doc_type not in row.need %}<li><span>{{ DOC_TYPES.get(d.doc_type, d.doc_type) }}</span><a class="small" href="{{ url_for('ops.doc_file', did=d.id) }}" target="_blank" rel="noopener">View</a> {{ o.doc_chip(d.status) }}</li>{% endfor %}
+  </ul>
+  <form method="post" action="{{ url_for('ops.doc_upload', uid=row.p.id) }}" enctype="multipart/form-data" class="row-form">{{ o.csrf() }}
+    <input type="hidden" name="back" value="agreements">
+    <select name="doc_type" aria-label="Document type">{% set skip = 'franchise_agreement' if row.p.role == 'staff' else 'staff_agreement' %}{% for k, v in DOC_TYPES.items() if k != skip %}<option value="{{ k }}" {{ 'selected' if row.missing and row.missing[0] == k }}>{{ v }}</option>{% endfor %}</select>
+    <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required aria-label="File">
+    <button class="btn small primary">{{ ui.icon('upload', 14) }} Upload</button>
+  </form>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Onboarding</span><h1>Agreements &amp; KYC</h1>
+  <p class="muted">Standard templates to download, and {% if repo is not none %}the central repository of every uploaded agreement and ID.{% else %}the documents your team must upload.{% endif %}</p></div>
+</div>
+
+<section class="card" data-tour="templates">
+  <div class="card-head"><h2>📄 Standard templates</h2></div>
+  {% if templates %}
+  <div class="tpl-grid">
+    {% for t in templates %}
+    <div class="tpl">
+      <b>{{ t.title }}</b><span class="tiny muted">{{ TEMPLATE_KINDS.get(t.kind, '') }} · {{ t.uploaded_at|nicedate }}</span>
+      <div class="btn-row"><a class="btn small" href="{{ url_for('ops.template_file', tid=t.id) }}">{{ ui.icon('download', 14) }} Download</a>
+      {% if ops_level(me) >= 4 %}<form method="post">{{ o.csrf() }}<input type="hidden" name="action" value="delete_template"><input type="hidden" name="tid" value="{{ t.id }}"><button class="btn small ghost" data-confirm="Remove this template?">Remove</button></form>{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}<p class="muted small">No templates uploaded yet.{% if ops_level(me) >= 4 %} Upload the standard staff agreement below so franchise owners can download it.{% endif %}</p>{% endif %}
+  {% if ops_level(me) >= 4 %}
+  <form method="post" enctype="multipart/form-data" class="row-form top-gap">{{ o.csrf() }}
+    <select name="kind" aria-label="Kind">{% for k, v in TEMPLATE_KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <input name="title" placeholder="Title (optional)" maxlength="150" aria-label="Title">
+    <input type="file" name="file" accept=".pdf,.doc,.docx" required aria-label="File">
+    <button class="btn">Upload template</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if mine %}
+<section class="card" data-tour="my-docs">
+  <div class="card-head"><h2>🪪 My documents</h2><span class="small muted">Your signed agreement with Divya Anubhuti. Download the template above, sign it, then upload a photo or PDF here.</span></div>
+  {{ doc_block(mine, mine.p.full_name, ROLE_LABELS.get(mine.p.role)) }}
+</section>
+<section class="card" data-tour="staff-docs">
+  <div class="card-head"><h2>👥 My staff's documents</h2><span class="small muted">Each staff member needs Aadhaar (masked) and a signed staff agreement; their login stays locked until both are uploaded.</span></div>
+  {% for row in staff %}{{ doc_block(row, row.p.full_name ~ ('' if row.p.active else ' (switched off)'), row.p.station_name) }}
+  {% else %}<p class="empty">No staff yet. Add staff under <a href="{{ url_for('ops.people') }}">My staff</a>.</p>{% endfor %}
+</section>
+{% endif %}
+
+{% if repo is not none %}
+<section class="card flush" data-tour="repo">
+  <div class="card-head pad-head"><h2>🗄 Agreement repository</h2>
+    <form method="get" class="filters">
+      <select name="state" data-autosubmit><option value="">Pan-India</option>{% for st in STATES %}<option {{ 'selected' if f_state == st }}>{{ st }}</option>{% endfor %}</select>
+      <select name="type" data-autosubmit><option value="">All documents</option>{% for k, v in DOC_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if f_type == k }}>{{ v }}</option>{% endfor %}</select>
+      <select name="status" data-autosubmit><option value="">Any status</option><option value="uploaded" {{ 'selected' if f_status == 'uploaded' }}>To verify</option><option value="verified" {{ 'selected' if f_status == 'verified' }}>Verified</option><option value="rejected" {{ 'selected' if f_status == 'rejected' }}>Rejected</option></select>
+    </form>
+  </div>
+  {% if repo %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Person</th><th>Document</th><th>State / station</th><th>Uploaded</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for d in repo %}
+      <tr><td><a href="{{ url_for('ops.person', uid=d.user_id) }}#docs"><b>{{ d.full_name }}</b></a><div class="tiny muted">{{ ROLE_LABELS.get(d.role, d.role) }}</div></td>
+        <td><a href="{{ url_for('ops.doc_file', did=d.id) }}" target="_blank" rel="noopener">{{ DOC_TYPES.get(d.doc_type, d.doc_type) }}</a></td>
+        <td class="small">{{ d.state or '—' }}{% if d.station_name %}<div class="tiny muted">{{ d.station_name }}</div>{% endif %}</td>
+        <td class="small">{{ d.uploaded_at|nicedate }}</td>
+        <td>{{ o.doc_chip(d.status) }}</td>
+        <td>{% if d.status == 'uploaded' %}
+          <form method="post" action="{{ url_for('ops.doc_review', did=d.id) }}" class="approve-form">{{ o.csrf() }}<input type="hidden" name="back" value="{{ request.full_path }}">
+            <input name="note" placeholder="Reason (to reject)" maxlength="300" aria-label="Note">
+            <button class="btn small primary" name="action" value="verified">✓</button>
+            <button class="btn small danger" name="action" value="rejected">✕</button>
+          </form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">No documents match.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Quiz · Training{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('training') }}">← Training</a>
+<form method="post" class="card lesson quiz-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <span class="eyebrow">Final quiz · pass mark {{ pass_percent }}%</span>
+  <h1>Show what you've learned</h1>
+  {% for q in questions %}
+    <fieldset class="q">
+      <legend><span class="q-n">{{ loop.index }}</span> {{ q.q }}</legend>
+      {% for o in q.options %}
+        <label class="q-opt"><input type="radio" name="q{{ q.i }}" value="{{ o }}" required><span>{{ o }}</span></label>
+      {% endfor %}
+    </fieldset>
+  {% endfor %}
+  <div class="lesson-foot"><span class="grow"></span><button class="btn primary big">Submit answers</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Ticket #{{ t.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="small" href="{{ url_for('ops.tickets') }}">← Tickets</a>
+  <span class="eyebrow">#{{ t.id }} · {{ t.category }}</span>
+  <h1>{{ t.title }}</h1>
+  <p class="muted"><a href="{{ url_for('ops.station', sid=t.station_id) }}">{{ t.station_name }}</a> ({{ t.code }}) · {{ t.city }}{{ ', ' if t.city }}{{ t.state }} · raised by {{ t.raiser }} {{ t.raised_at|nicedt }}</p></div>
+  <div>{{ o.ticket_chip(t) }}</div>
+</div>
+<div class="grid g-detail">
+  <div>
+    <section class="card">
+      {% if t.description %}<p class="pre">{{ t.description }}</p>{% else %}<p class="muted small">No details given.</p>{% endif %}
+      {% if t.photo %}<a href="{{ url_for('ops.ticket_photo', tid=t.id) }}" target="_blank" rel="noopener"><img class="ticket-photo" src="{{ url_for('ops.ticket_photo', tid=t.id) }}" alt="Photo of the issue"></a>{% endif %}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>💬 Updates</h2></div>
+      {% for up in updates %}
+        <div class="upd">
+          {{ ui.avatar(up.full_name or '?') }}
+          <div><b>{{ up.full_name }}</b> <span class="tiny muted">{{ ROLE_LABELS.get(up.role, ROLES.get(up.role, '')) }} · {{ up.at|nicedt }}</span>
+            {% if up.status %}<div><span class="chip tiny tk-{{ up.status }}">→ {{ TICKET_STATUS[up.status] }}</span></div>{% endif %}
+            {% if up.text %}<p class="pre">{{ up.text }}</p>{% endif %}</div>
+        </div>
+      {% else %}<p class="muted small">No updates yet.</p>{% endfor %}
+      <form method="post" class="stack top-gap">{{ o.csrf() }}
+        <label>Add an update<textarea name="text" rows="3" maxlength="3000" placeholder="{{ 'What is being done, who will visit, expected fix date…' if can_status else 'Any more details?' }}"></textarea></label>
+        {% if can_status %}
+        <label>Status<select name="status">{% for k, v in TICKET_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if t.status == k }}>{{ v }}</option>{% endfor %}</select></label>
+        {% elif can_close and t.status != 'closed' %}
+        <label class="inline"><input type="checkbox" name="status" value="closed"> Problem solved — close this ticket</label>
+        {% endif %}
+        <button class="btn primary">Save update</button>
+      </form>
+    </section>
+  </div>
+  <aside>
+    <section class="card">
+      <dl class="kv">
+        <dt>Priority</dt><dd>{{ 'Urgent' if t.priority == 'urgent' else 'Normal' }}</dd>
+        <dt>Status</dt><dd>{{ TICKET_STATUS[t.status] }}</dd>
+        <dt>Raised</dt><dd>{{ t.raised_at|nicedt }}</dd>
+        {% if t.resolved_at %}<dt>Resolved</dt><dd>{{ t.resolved_at|nicedt }}</dd>{% endif %}
+      </dl>
+    </section>
+  </aside>
+</div>
+{% endblock %}

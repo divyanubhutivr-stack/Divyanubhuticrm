@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ u.full_name }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('team') }}">← Team</a>
+<div class="page-head">
+  <div class="who big">{{ ui.avatar(u.full_name, 'lg') }}<span><h1>{{ u.full_name }}</h1><span class="chip role r-{{ u.role }}">{{ ROLES[u.role] }}</span> <span class="muted small">last login {{ u.last_login|nicedt if u.last_login else 'never' }}</span></span></div>
+</div>
+
+<div class="grid g-2">
+  <section class="card">
+    <h2>Login &amp; access</h2>
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="save">
+      <label>Full name<input name="full_name" value="{{ u.full_name }}" required></label>
+      <label>Login ID<input name="username" value="{{ u.username }}" required pattern="[A-Za-z0-9._\-]{3,40}" autocapitalize="none"></label>
+      <label>New password <span class="muted">(leave empty to keep the current one)</span><input name="password" type="text" minlength="8" autocomplete="new-password" placeholder="8+ characters, not easy to guess"></label>
+      <label>Mobile<input name="phone" value="{{ u.phone or '' }}" inputmode="tel"></label>
+      {% if u.id != me.id %}
+      <label>Category<select name="role">{% for r, label in choices.items() %}<option value="{{ r }}" {{ 'selected' if u.role == r }}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="check"><input type="checkbox" name="active" {{ 'checked' if u.active }}> Login is switched on</label>
+      {% if u.role != 'admin' %}<label class="check small"><input type="checkbox" name="confirm_admin"> Yes, give full Super Admin access (only needed when changing the category to Super Admin)</label>{% endif %}
+      {% else %}<input type="hidden" name="active" value="1"><p class="muted small">This is your own login — your category and access can't be changed here.</p>{% endif %}
+      <button class="btn primary">Save</button>
+    </form>
+  </section>
+
+  <div>
+    {% if u.role == 'stage1' %}
+    <section class="card">
+      <h2>Training</h2>
+      {% if u.training_done_at %}
+        <p><span class="chip green">✓ Completed {{ u.training_done_at|nicedt }}</span>{% if u.training_score %} · quiz score {{ u.training_score }}%{% endif %}</p>
+      {% else %}
+        <p>Modules done: <b>{{ st.done_count }} / {{ st.total }}</b>{% if st.attempts %} · quiz tries: {{ st.attempts }} (best {{ st.best }}%){% endif %}</p>
+        {{ ui.bar(pct(st.done_count, st.total)) }}
+        <p class="small muted">Their leads stay locked until they pass the quiz.</p>
+      {% endif %}
+      <div class="btn-row">
+        {% if not u.training_done_at %}
+        <form method="post" data-confirm="Unlock leads without the training quiz?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="training_done"><button class="btn small">Mark training complete</button></form>
+        {% endif %}
+        <form method="post" data-confirm="Reset training? They must redo it before calling."><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="training_reset"><button class="btn small ghost">Reset training</button></form>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if u.role not in ('admin', 'bd_admin') %}
+    <section class="card">
+      <h2>Leads</h2>
+      <p><b>{{ active_count }}</b> active leads. <a href="{{ url_for('leads', owner=u.id) }}">See them →</a></p>
+      {% if active_count and same_role %}
+      <form method="post" class="row-inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="move">
+        <select name="to_user">{% for o in same_role %}<option value="{{ o.id }}">{{ o.full_name }}</option>{% endfor %}</select>
+        <button class="btn" data-confirm="Move all active leads to the selected person?">Move all active leads</button>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>Lost phone or shared password?</h2>
+      <p class="small muted">Log this person out on every phone and computer right now. They can log in again with their password (change it above if it may be known to someone else).</p>
+      <form method="post" data-confirm="Log {{ u.full_name }} out on every device?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button name="action" value="signout" class="btn small">⏏ Log out everywhere</button></form>
+    </section>
+
+    {% if u.id != me.id %}
+    <section class="card danger-zone">
+      <h2>Remove</h2>
+      <p class="small muted">When someone leaves, untick “Login is switched on” — their history stays. Deleting is only possible for logins that never had leads or calls.</p>
+      <form method="post" data-confirm="Delete this login permanently?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><button class="btn danger small">Delete login</button></form>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

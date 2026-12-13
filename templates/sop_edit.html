@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "_blocks.html" as b %}
+{% import "_sop_admin.html" as sa with context %}
+{% block title %}Edit · {{ s.title }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('sop_manage') }}">← All sections</a>
+<div class="page-head">
+  <div><span class="eyebrow">Edit SOP section</span><h1>{{ s.title }}</h1>
+  <p class="muted small">{% if row.updated_at %}Last edited {{ row.updated_at|nicedt }}{% if editor %} by {{ editor }}{% endif %}{% elif row.builtin %}Original text{% endif %}</p></div>
+  <a class="btn" href="{{ url_for('sop') }}#{{ s.key }}">👁 View in SOP</a>
+</div>
+
+<div class="grid g-detail">
+  <div>
+    <form method="post" class="card">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="row2">
+        <label>Section title <input name="title" value="{{ s.title }}" maxlength="120" required></label>
+        <label>Reading time (minutes) <input name="minutes" type="number" min="1" max="180" value="{{ s.minutes }}"></label>
+      </div>
+      <label>Goal — what the person should be able to do after this <input name="goal" value="{{ s.goal or '' }}" maxlength="300"></label>
+      <label class="check"><input type="checkbox" name="in_training" {{ 'checked' if s.in_training }}> <span><b>Part of the training</b> — new First Impression members must finish it before calling</span></label>
+      <label class="mt">Content
+        <textarea name="body" class="sop-text" rows="24" spellcheck="true">{{ s.body }}</textarea></label>
+      <div class="form-foot">
+        {% if row.builtin %}<button name="action" value="reset" class="btn ghost" formnovalidate data-confirm="Replace this section with the original text? Your edits will be lost.">↺ Reset to original</button>{% endif %}
+        <span class="grow"></span>
+        <button name="action" value="preview" class="btn">👁 Preview</button>
+        <button name="action" value="save" class="btn primary">💾 Save</button>
+      </div>
+    </form>
+
+    {% if preview is not none %}
+    <article class="card lesson preview-box">
+      <span class="eyebrow">Preview — not saved yet</span>
+      <h2>{{ s.title }}</h2>
+      {% if s.goal %}<p class="goal">🎯 {{ s.goal }}</p>{% endif %}
+      {{ b.render_blocks(preview) }}
+      <p class="small muted">Looks right? Press <b>Save</b> above.</p>
+    </article>
+    {% endif %}
+
+    <section class="card" id="files">
+      <div class="card-head"><h2>🎬 Videos, PDFs &amp; links in this section</h2></div>
+      {{ sa.file_rows(files, stats, trainees) }}
+      {{ sa.upload_form(s.key, max_mb, training=s.in_training) }}
+    </section>
+  </div>
+
+  <aside>
+    <div class="card sticky-help">
+      <h3>How to write the content</h3>
+      <table class="tbl help-tbl">
+        {% for code, what in help %}<tr><td><code>{{ code }}</code></td><td class="small">{{ what }}</td></tr>{% endfor %}
+      </table>
+      <p class="tiny muted">Example:</p>
+<pre class="help-ex">## Opening
+You: Namaste {Name} ji, main Divyanubhuti se bol rahi hoon.
+Lead: Haan, boliye.
+- Smile while you talk
+Do: Say the call is recorded
+Don't: Promise earnings
+> Tip: always set a next step.</pre>
+      <p class="tiny muted">Press <b>Preview</b> to check how it looks before saving.</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

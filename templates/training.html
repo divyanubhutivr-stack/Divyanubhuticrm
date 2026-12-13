@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Training{% endblock %}
+{% block content %}
+<section class="train-hero">
+  <div>
+    <span class="eyebrow">Divyanubhuti Calling Academy</span>
+    <h1>{% if me.training_done_at %}Training complete ✓{% elif needs_training(me) %}Welcome, {{ me.full_name.split(' ')[0] }}! Let's get you ready to call.{% else %}Calling training{% endif %}</h1>
+    <p>{% if needs_training(me) %}Finish the {{ st.total }} short modules below, then pass the quiz ({{ pass_percent }}% or more). Your leads unlock as soon as you pass.{% else %}Revise any module whenever you like.{% endif %}</p>
+  </div>
+  {{ ui.ring(pct(st.done_count, st.total), 'modules done', 120, 'var(--brand)') }}
+</section>
+
+<ol class="module-list">
+{% for m in modules %}
+  {% set done = m.key in st.done %}
+  {% set prev_done = loop.first or modules[loop.index0 - 1].key in st.done %}
+  <li class="module {{ 'done' if done }} {{ 'next' if not done and prev_done }}">
+    <span class="m-num">{{ '✓' if done else loop.index }}</span>
+    <div class="m-body"><b>{{ m.title }}</b><span class="small muted">{{ m.goal }}</span></div>
+    <span class="tiny muted">{{ m.minutes }} min</span>
+    <a class="btn {{ 'primary' if not done and prev_done else 'ghost' }} small" href="{{ url_for('training_module', key=m.key) }}">{{ 'Revise' if done else 'Start' }}</a>
+  </li>
+{% endfor %}
+  <li class="module quiz {{ 'done' if me.training_done_at }} {{ 'next' if st.all_done and not me.training_done_at }}">
+    <span class="m-num">🎓</span>
+    <div class="m-body"><b>Final quiz</b><span class="small muted">10 questions · pass mark {{ pass_percent }}%{% if st.attempts %} · {{ st.attempts }} tr{{ 'y' if st.attempts == 1 else 'ies' }}, best {{ st.best }}%{% endif %}</span></div>
+    {% if st.all_done %}<a class="btn {{ 'primary' if not me.training_done_at else 'ghost' }} small" href="{{ url_for('training_quiz') }}">{{ 'Retake' if me.training_done_at else 'Take quiz' }}</a>
+    {% else %}<span class="tiny muted">unlocks after all modules</span>{% endif %}
+  </li>
+</ol>
+<p class="center"><a href="{{ url_for('sop') }}">📖 Read the full Calling SOP on one page</a></p>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "_blocks.html" as b %}
+{% import "_sop_media.html" as sm with context %}
+{% block title %}{{ m.title }} · Training{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('training') }}">← All modules</a>
+<div class="module-steps">
+  {% for x in modules %}<a href="{{ url_for('training_module', key=x.key) }}" class="{{ 'on' if x.key == m.key }} {{ 'done' if x.key in st.done }}" title="{{ x.title }}">{{ loop.index }}</a>{% endfor %}
+</div>
+<article class="card lesson">
+  <span class="eyebrow">Module {{ idx + 1 }} of {{ modules|length }} · {{ m.minutes }} min</span>
+  <h1>{{ m.title }}</h1>
+  {% if m.goal %}<p class="goal">🎯 {{ m.goal }}</p>{% endif %}
+  {{ b.render_blocks(m.blocks) }}
+  {{ sm.media(files, seen) }}
+  <form method="post" class="lesson-foot" id="lesson-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if prev %}<a class="btn ghost" href="{{ url_for('training_module', key=prev) }}">← Previous</a>{% endif %}
+    <span class="grow"></span>
+    <span class="gate-msg small" id="gate-msg" {% if not pending %}hidden{% endif %}>🔒 Complete the <b id="gate-n">{{ pending|length }}</b> required item(s) above first</span>
+    <button class="btn primary big" id="lesson-done" {{ 'disabled' if pending }}>{{ '✓ I understood this — next' if idx + 1 < modules|length else '✓ Done — go to the quiz' }}</button>
+  </form>
+</article>
+{% endblock %}

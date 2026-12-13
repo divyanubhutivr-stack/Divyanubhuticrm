@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_opp.html" as op with context %}
+{% block title %}{{ o.title }}{% endblock %}
+{% block content %}
+{% set open = o.stage in ('new','contacted','meeting','proposal','negotiation','hold') %}
+<div class="page-head">
+  <div><a class="small" href="{{ url_for('ops.opportunities') }}">← Opportunities</a>
+  <span class="eyebrow">{{ OPP_ICONS.get(o.kind) }} {{ OPP_KINDS.get(o.kind) }}{% if o.reference_no %} · {{ o.reference_no }}{% endif %}</span>
+  <h1>{{ o.title }}</h1>
+  <p class="muted">{{ o.organisation or 'Client not entered yet' }}{% if o.city or o.state %} · {{ o.city }}{{ ', ' if o.city and o.state }}{{ o.state }}{% endif %}</p>
+  <div class="lh-chips">{{ op.stage(o.stage) }}{% if o.priority == 'high' %} <span class="chip tiny red-chip">🔥 High priority</span>{% endif %}{% if o.value %} <span class="chip tiny plum">{{ o.value|inr }}</span>{% endif %}</div></div>
+  <div class="head-actions">
+    <a class="btn" href="{{ url_for('ops.opp_edit', oid=o.id) }}">{{ ui.icon('edit', 16) }} Edit</a>
+    <a class="btn primary" href="#meet-form" data-tour="opp-meet-btn">{{ ui.icon('clock', 16) }} Plan / log a meeting</a>
+  </div>
+</div>
+
+<section class="card opp-stagebar" data-tour="opp-stage">
+  <ol class="opp-steps">
+    {% set order = ['new','contacted','meeting','proposal','negotiation','won'] %}
+    {% set cur = order.index(o.stage) if o.stage in order else -1 %}
+    {% for s in order %}<li class="{{ 'done' if cur >= loop.index0 else '' }} {{ 'on' if o.stage == s }}">{{ OPP_STAGES[s] }}</li>{% endfor %}
+  </ol>
+  <form method="post" action="{{ url_for('ops.opp_stage', oid=o.id) }}" class="opp-stage-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Move to<select name="stage">{% for s, label in OPP_STAGES.items() %}<option value="{{ s }}" {{ 'selected' if o.stage == s }}>{{ label }}</option>{% endfor %}</select></label>
+    <label data-show-if="stage=lost">Why was it lost?<input name="reason" maxlength="500" data-required-if-shown placeholder="Price, lost to another bidder, cancelled…"></label>
+    <button class="btn">Update stage</button>
+  </form>
+  {% if o.stage == 'lost' and o.lost_reason %}<p class="small bad">Lost: {{ o.lost_reason }}</p>{% endif %}
+</section>
+
+<div class="grid g-detail">
+  <div>
+    <section class="card" id="meetings" data-tour="opp-meetings-list">
+      <div class="card-head"><h2>🤝 Meetings</h2><span class="tiny muted">{{ meetings|selectattr('status', 'equalto', 'done')|list|length }} done</span></div>
+      {% for m in meetings %}
+      <article class="opp-meet m-{{ m.status }} {{ 'late' if m.status == 'planned' and m.meet_at < now }}">
+        <div class="opp-meet-when"><b>{{ m.meet_at|nicedate }}</b><span>{{ m.meet_at[11:16] }}</span></div>
+        <div class="opp-meet-body">
+          <div class="tl-head">
+            {% if m.status == 'planned' %}<span class="chip tiny {{ 'red-chip' if m.meet_at < now else 'warn' }}">{{ 'Past: write how it went' if m.meet_at < now else '📅 Planned' }}</span>
+            {% elif m.status == 'cancelled' %}<span class="chip tiny">✕ Cancelled</span>
+            {% else %}<span class="chip tiny green">✓ Done</span>{% endif %}
+            {{ op.outcome(m.outcome) }}
+            {% if m.mode %}<span class="tiny muted">{{ m.mode }}</span>{% endif %}
+          </div>
+          {% if m.with_whom %}<p class="small"><b>With:</b> {{ m.with_whom }}</p>{% endif %}
+          {% if m.place or m.our_team %}<p class="tiny muted">{% if m.place %}📍 {{ m.place }}{% endif %}{% if m.place and m.our_team %} · {% endif %}{% if m.our_team %}Our side: {{ m.our_team }}{% endif %}</p>{% endif %}
+          {% if m.agenda and m.status == 'planned' %}<p class="small pre"><b>Agenda:</b> {{ m.agenda }}</p>{% endif %}
+          {% if m.summary %}<p class="small pre">{{ m.summary }}</p>{% endif %}
+          {% if m.next_step %}<p class="small">➡ <b>Next:</b> {{ m.next_step }}{% if m.next_at %} · by {{ m.next_at|nicedate }}{% endif %}</p>{% endif %}
+          <div class="opp-meet-foot"><span class="tiny muted">by {{ m.by_name or '—' }}</span>
+            <a class="btn small {{ 'primary' if m.status == 'planned' and m.meet_at < now }}" href="{{ url_for('ops.opp_meeting', mid=m.id) }}">{{ 'Write how it went' if m.status == 'planned' else 'Edit' }}</a></div>
+        </div>
+      </article>
+      {% else %}<p class="muted small">No meetings yet. Plan the first one below.</p>{% endfor %}
+    </section>
+
+    <section class="card" id="meet-form">
+      <h2>➕ Plan or log a meeting</h2>
+      {{ op.meet_form(url_for('ops.opp_meeting_add', oid=o.id), None, MEET_MODES, MEET_STATUS, OUTCOMES, 'Save meeting') }}
+    </section>
+
+    <section class="card" id="files" data-tour="opp-files">
+      <div class="card-head"><h2>📎 Documents</h2><span class="tiny muted">tender papers, proposals, quotations, drawings</span></div>
+      {% for f in files %}
+      <div class="mini-row">
+        <span class="chip tiny">{{ f.label }}</span>
+        <a class="grow" href="{{ url_for('ops.opp_file', fid=f.id) }}" target="_blank" rel="noopener"><b>{{ f.original }}</b></a>
+        <span class="tiny muted">{{ f.uploaded_at|nicedate }} · {{ f.by_name }}</span>
+        <form method="post" action="{{ url_for('ops.opp_file_delete', fid=f.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link danger small" data-confirm="Remove {{ f.original }}?">Remove</button></form>
+      </div>
+      {% else %}<p class="muted small">No documents yet.</p>{% endfor %}
+      <form method="post" action="{{ url_for('ops.opp_file_add', oid=o.id) }}" enctype="multipart/form-data" class="row-inline top-gap">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <select name="label">{% for k in FILE_KINDS %}<option>{{ k }}</option>{% endfor %}</select>
+        <input type="file" name="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip">
+        <button class="btn">Upload</button>
+      </form>
+      <p class="tiny muted">PDF, Word, Excel, PowerPoint, photos or ZIP · up to 15 MB.</p>
+    </section>
+
+    <section class="card" id="activity">
+      <h2>🕑 Notes &amp; history</h2>
+      <form method="post" action="{{ url_for('ops.opp_note', oid=o.id) }}" class="row-inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input name="text" maxlength="3000" placeholder="Add a note: a call, an email, an update…" required>
+        <button class="btn">Add note</button>
+      </form>
+      <ul class="timeline top-gap">
+        {% for e in events %}
+        <li class="tl tl-act"><span class="tl-icon">{{ {'created': '✨', 'stage': '🏷', 'meeting': '🤝', 'file': '📎', 'note': '📝', 'next': '➡', 'edited': '✏'}.get(e.kind, '•') }}</span>
+          <div class="tl-body"><span class="pre">{{ e.text }}</span><div class="tiny muted">{{ e.full_name or '—' }} · {{ e.at|nicedt }}</div></div></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+
+  <aside>
+    <section class="card" data-tour="opp-next">
+      <h2>➡ Next step</h2>
+      {% if o.next_step %}<p class="opp-next {{ 'bad' if o.next_at and o.next_at < now }}"><b>{{ o.next_step }}</b>{% if o.next_at %}<br><span class="small">{{ o.next_at|nicedt }}</span>{% endif %}</p>{% endif %}
+      <form method="post" action="{{ url_for('ops.opp_next', oid=o.id) }}" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input name="next_step" maxlength="300" value="{{ o.next_step or '' }}" placeholder="e.g. Submit technical bid">
+        <div class="row2"><input type="date" name="next_date" value="{{ o.next_at[:10] if o.next_at else '' }}"><input type="time" name="next_time" value="{{ o.next_at[11:16] if o.next_at else '' }}"></div>
+        <button class="btn small">Save next step</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Details</h2>
+      <dl class="kv">
+        <dt>Type</dt><dd>{{ OPP_KINDS.get(o.kind) }}</dd>
+        {% if o.contact_name %}<dt>Contact</dt><dd>{{ o.contact_name }}{% if o.contact_role %}<div class="tiny muted">{{ o.contact_role }}</div>{% endif %}</dd>{% endif %}
+        {% if o.contact_phone %}<dt>Phone</dt><dd><a class="phone-link" href="tel:{{ o.contact_phone }}">{{ o.contact_phone }}</a></dd>{% endif %}
+        {% if o.contact_email %}<dt>Email</dt><dd><a href="mailto:{{ o.contact_email }}">{{ o.contact_email }}</a></dd>{% endif %}
+        <dt>Value</dt><dd>{{ o.value|inr if o.value else '—' }}</dd>
+        {% if o.deadline %}<dt>Deadline</dt><dd class="{{ 'bad' if o.deadline < today and open }}">{{ o.deadline|nicedate }}</dd>{% endif %}
+        {% if o.emd %}<dt>EMD</dt><dd>{{ o.emd|inr }}</dd>{% endif %}
+        {% if o.source %}<dt>Source</dt><dd>{{ o.source }}</dd>{% endif %}
+        <dt>Owner</dt><dd>{{ o.owner_name or '—' }}</dd>
+        <dt>Added</dt><dd>{{ o.created_at|nicedate }}<div class="tiny muted">{{ o.creator }}</div></dd>
+        {% if o.closed_at %}<dt>Closed</dt><dd>{{ o.closed_at|nicedate }}</dd>{% endif %}
+      </dl>
+    </section>
+    {% if o.specs or o.description %}
+    <section class="card">
+      <h2>Requirement</h2>
+      {% if o.specs %}<p class="small pre"><b>Specs:</b> {{ o.specs }}</p>{% endif %}
+      {% if o.description %}<p class="small pre">{{ o.description }}</p>{% endif %}
+    </section>
+    {% endif %}
+    {% if is_admin %}
+    <form method="post" action="{{ url_for('ops.opp_delete', oid=o.id) }}" class="center"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="link danger small" data-confirm="Delete this opportunity with all its meetings and documents? This can't be undone.">Delete opportunity</button></form>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ 'Add opportunity' if new else 'Edit opportunity' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="small" href="{{ url_for('ops.opportunities') if new else url_for('ops.opportunity', oid=o.id) }}">← {{ 'Opportunities' if new else 'Back' }}</a>
+  <span class="eyebrow">Business development</span><h1>{{ 'Add an opportunity' if new else 'Edit: ' ~ o.title }}</h1>
+  <p class="muted">Only the type and a title are needed now; fill in the rest as you learn more.</p></div>
+</div>
+<form method="post" class="card form-card stack" data-tour="opp-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <span class="field-label">What kind of opportunity?</span>
+  <div class="pill-choice opp-kind-pick">{% for k, v in OPP_KINDS.items() %}<label><input type="radio" name="kind" value="{{ k }}" required {{ 'checked' if o.kind == k }}><span>{{ OPP_ICONS[k] }} {{ v }}</span></label>{% endfor %}</div>
+
+  <label>Title<input name="title" required maxlength="160" value="{{ o.title or '' }}" placeholder="e.g. Science City planetarium dome – Ahmedabad"></label>
+
+  <h3 class="form-sec">Client &amp; contact</h3>
+  <div class="row2">
+    <label>Organisation / client<input name="organisation" maxlength="160" value="{{ o.organisation or '' }}" placeholder="e.g. Gujarat Council of Science City"></label>
+    <label>Contact person<input name="contact_name" maxlength="120" value="{{ o.contact_name or '' }}"></label>
+  </div>
+  <div class="row3">
+    <label>Designation<input name="contact_role" maxlength="120" value="{{ o.contact_role or '' }}" placeholder="e.g. Project Director"></label>
+    <label>Phone<input name="contact_phone" type="tel" maxlength="40" value="{{ o.contact_phone or '' }}"></label>
+    <label>Email<input name="contact_email" type="email" maxlength="120" value="{{ o.contact_email or '' }}"></label>
+  </div>
+  <div class="row2">
+    <label>City<input name="city" maxlength="80" value="{{ o.city or '' }}"></label>
+    <label>State<input name="state" maxlength="80" value="{{ o.state or '' }}" list="opp-states"></label>
+  </div>
+  <datalist id="opp-states">{% for s in ['Andhra Pradesh','Assam','Bihar','Chhattisgarh','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu & Kashmir','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Odisha','Punjab','Rajasthan','Tamil Nadu','Telangana','Uttar Pradesh','Uttarakhand','West Bengal'] %}<option value="{{ s }}">{% endfor %}</datalist>
+
+  <h3 class="form-sec">Deal</h3>
+  <div class="row3">
+    <label>Estimated value (₹)<input name="value" inputmode="decimal" value="{{ (o.value|int) if o.value else '' }}" placeholder="e.g. 4500000"></label>
+    <label>Deadline <span class="hint">tender submission / client date</span><input type="date" name="deadline" value="{{ o.deadline or '' }}"></label>
+    <label>Owner (who follows it up)<select name="owner_id">{% for w in owners %}<option value="{{ w.id }}" {{ 'selected' if (o.owner_id|string) == (w.id|string) }}>{{ w.full_name }}{{ ' (' ~ ROLE_LABELS.get(w.role, ROLES.get(w.role, '')) ~ ')' if w.role != 'central' }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row3">
+    <label>Where it came from<select name="source"><option value="">—</option>{% for s in SOURCES %}<option {{ 'selected' if o.source == s }}>{{ s }}</option>{% endfor %}</select></label>
+    <label>Reference / tender no.<input name="reference_no" maxlength="120" value="{{ o.reference_no or '' }}" placeholder="e.g. GEM/2026/B/1234567"></label>
+    <label data-show-if="kind=tender">EMD / bid security (₹)<input name="emd" inputmode="decimal" value="{{ (o.emd|int) if o.emd else '' }}"></label>
+  </div>
+  <label class="inline"><input type="checkbox" name="priority" value="high" {{ 'checked' if o.priority == 'high' }}> 🔥 High priority</label>
+
+  <h3 class="form-sec">Requirement</h3>
+  <label>Size / specs <span class="hint">dome diameter &amp; seats, room size, projectors, content, timeline…</span>
+    <textarea name="specs" rows="2" maxlength="1000">{{ o.specs or '' }}</textarea></label>
+  <label>Details / scope<textarea name="description" rows="5" maxlength="5000" placeholder="What the client wants, eligibility conditions, documents needed, budget notes…">{{ o.description or '' }}</textarea></label>
+  <div class="form-foot">
+    <a class="btn ghost" href="{{ url_for('ops.opportunities') if new else url_for('ops.opportunity', oid=o.id) }}">Cancel</a>
+    <button class="btn primary">{{ 'Save opportunity' if new else 'Save changes' }}</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% macro meeting_card(m, show_person=False, late=False) -%}
+<a class="fm-card {{ 'late' if late }} st-{{ m.status }}" href="{{ url_for('field_meeting', mid=m.id) }}">
+  <span class="fm-time"><b>{{ m.scheduled_at[11:16] }}</b><small>{{ m.scheduled_at|nicedate }}</small></span>
+  <span class="fm-main">
+    <b>{{ m.name }}</b>
+    <span class="small muted">{{ m.kind }}{% if m.place %} · 📍 {{ m.place }}{% endif %}</span>
+    {% if show_person %}<span class="tiny">👤 {{ m.field_name }}</span>{% endif %}
+    {% if m.status != 'scheduled' %}<span class="tiny"><span class="chip tiny {{ 'green' if m.status == 'met' else '' }}">{{ {'met':'✓ Met','not_met':'Not available','rescheduled':'Rescheduled','cancelled':'Cancelled'}[m.status] }}</span>{% if m.next_step %} · {{ m.next_step }}{% endif %}</span>{% endif %}
+  </span>
+  <span class="fm-tags">{% if m.temperature %}<span class="chip tiny">{{ m.temperature }}</span>{% endif %}{% if m.checkin_at %}<span class="chip tiny green">📍 checked in</span>{% endif %}{% if late %}<span class="chip tiny warn">result missing</span>{% endif %}</span>
+</a>
+{%- endmacro %}

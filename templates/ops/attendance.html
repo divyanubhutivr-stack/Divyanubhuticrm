@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Attendance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Daily operations</span><h1>Attendance &amp; station timings</h1>
+  <p class="muted">{{ day|nicedate }}{% if day != today %} · <a href="{{ url_for('ops.attendance') }}">back to today</a>{% endif %}</p></div>
+  <form method="get" class="filters"><input type="date" name="day" value="{{ day }}" max="{{ today }}" data-autosubmit aria-label="Day"></form>
+</div>
+
+<div class="att-strip big">
+  <div><b>{{ summary.present + summary.half_day }}</b><span>present</span></div>
+  <div><b>{{ summary.leave }}</b><span>on leave</span></div>
+  <div><b>{{ summary.absent }}</b><span>absent</span></div>
+  <div><b>{{ summary.unmarked }}</b><span>not marked</span></div>
+</div>
+
+{% if me.role == 'staff' and day == today %}
+{% set mine = rows|selectattr('p.id', 'equalto', me.id)|first %}
+<section class="card">
+  <form method="post" class="sh-actions">{{ o.csrf() }}
+    {% if not mine or not mine.a or not mine.a.check_in %}<input type="hidden" name="action" value="check_in"><button class="btn start">✋ Check in</button>
+    {% elif not mine.a.check_out %}<span class="big-note">✓ Checked in at {{ mine.a.check_in[11:16] }}</span><input type="hidden" name="action" value="check_out"><button class="btn">Check out</button>
+    {% else %}<span class="big-note">✓ Worked {{ mine.a.check_in[11:16] }}–{{ mine.a.check_out[11:16] }}</span>{% endif %}
+  </form>
+</section>
+{% endif %}
+
+<section class="card flush" data-tour="att-staff">
+  <div class="card-head pad-head"><h2>👥 Staff</h2></div>
+  {% if rows %}
+  <form method="post">{{ o.csrf() }}<input type="hidden" name="action" value="mark"><input type="hidden" name="day" value="{{ day }}">
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Staff</th><th>Station</th><th>In / out</th><th>Leave streak</th><th>Status</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr class="{{ 'row-warn' if r.streak >= 3 }}">
+        <td><a href="{{ url_for('ops.person', uid=r.p.id) }}">{{ r.p.full_name }}</a></td>
+        <td class="small">{{ r.p.station_name }}<div class="tiny muted">{{ r.p.city }}{{ ', ' if r.p.city }}{{ r.p.state }}</div></td>
+        <td class="small">{% if r.a and r.a.check_in %}{{ r.a.check_in[11:16] }}{% if r.a.check_out %} – {{ r.a.check_out[11:16] }}{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if r.streak %}<span class="chip tiny {{ 'red-chip' if r.streak >= 3 else 'warn' }}">{{ r.streak }} day{{ '' if r.streak == 1 else 's' }}</span>{% else %}<span class="tiny muted">—</span>{% endif %}</td>
+        <td>{% if can_mark %}<select name="st_{{ r.p.id }}" aria-label="Status of {{ r.p.full_name }}"><option value="">Not marked</option>{% for k, v in ATTENDANCE.items() %}<option value="{{ k }}" {{ 'selected' if r.a and r.a.status == k }}>{{ v }}</option>{% endfor %}</select>
+            {% else %}{{ ATTENDANCE.get(r.a.status, '') if r.a else 'Not marked' }}{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% if can_mark %}<div class="pad"><button class="btn primary">Save attendance</button></div>{% endif %}
+  </form>
+  {% else %}<p class="empty">No staff yet.</p>{% endif %}
+</section>
+
+<section class="card flush" data-tour="att-stations">
+  <div class="card-head pad-head"><h2>⏱ Station opening &amp; closing</h2></div>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Station</th><th>Hours</th><th>Opened</th><th>Closed</th><th>Status</th></tr></thead>
+    <tbody>{% for x in station_days %}
+      <tr class="{{ 'row-warn' if x.status[0] in ('late', 'closure') }}"><td><a href="{{ url_for('ops.station', sid=x.s.id) }}">{{ x.s.name }}</a></td><td class="small">{{ x.s.open_time }}–{{ x.s.close_time }}</td>
+        <td>{{ x.d.opened_at[11:16] if x.d and x.d.opened_at else '—' }}{% if x.d and x.d.opened_at and x.d.opened_at[11:16] > x.s.open_time %} <span class="chip tiny warn">late</span>{% endif %}</td>
+        <td>{{ x.d.closed_at[11:16] if x.d and x.d.closed_at else '—' }}</td>
+        <td>{{ o.status(x.status[0], x.status[1]) }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted small">No stations.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

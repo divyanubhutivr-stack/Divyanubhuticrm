@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Payments{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Finance</span><h1>Payments &amp; dues</h1>
+  <p class="muted">{% if approver %}Franchise payments are checked here. Dues go down only after you approve; you can't approve a payment you entered yourself.{% else %}Payments you've sent and their approval status.{% endif %}</p></div>
+</div>
+<div class="tabs">
+  {% for k, v in [('pending', 'Waiting for approval'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('all', 'All')] %}
+  <a href="{{ url_for('ops.payments', status=k) }}" class="{{ 'on' if status == k }}">{{ v }}</a>
+  {% endfor %}
+</div>
+<section class="card flush">
+  {% if rows %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Station</th><th class="num">Amount</th><th>Paid on</th><th>Mode / reference</th><th>Sent by</th><th>Status</th>{% if approver and status == 'pending' %}<th>Decision</th>{% endif %}</tr></thead>
+    <tbody>{% for p in rows %}
+      <tr id="p{{ p.id }}">
+        <td><a href="{{ url_for('ops.station', sid=p.station_id) }}#dues"><b>{{ p.station_name }}</b></a><div class="tiny muted">{{ p.code }} · {{ p.state }}</div></td>
+        <td class="num"><b>{{ o.rs(p.amount) }}</b></td>
+        <td>{{ p.paid_on|nicedate }}</td>
+        <td class="small">{{ p.mode }}{% if p.reference %}<div>{{ p.reference }}</div>{% endif %}{% if p.proof %}<a href="{{ url_for('ops.payment_proof', pid=p.id) }}" target="_blank" rel="noopener">📎 proof</a>{% endif %}</td>
+        <td class="small">{{ p.submitter }}<div class="tiny muted">{{ p.submitted_at|nicedt }}</div></td>
+        <td>{{ o.pay_chip(p.status) }}{% if p.reviewer %}<div class="tiny muted">{{ p.reviewer }} · {{ p.reviewed_at|nicedt }}{% if p.review_note %}<br>“{{ p.review_note }}”{% endif %}</div>{% endif %}</td>
+        {% if approver and status == 'pending' %}
+        <td>
+          {% if p.submitted_by == me.id %}<span class="tiny muted">Entered by you — another person must approve</span>
+          {% else %}
+          <form method="post" class="approve-form">{{ o.csrf() }}<input type="hidden" name="pid" value="{{ p.id }}">
+            <input name="note" placeholder="Note (needed to reject)" maxlength="300" aria-label="Note">
+            <button class="btn small primary" name="action" value="approve" data-confirm="Approve {{ p.amount|inr }} from {{ p.station_name }}? Check the money has reached the account.">✓ Approve</button>
+            <button class="btn small danger" name="action" value="reject">✕ Reject</button>
+          </form>
+          {% endif %}
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">Nothing here.</p>{% endif %}
+</section>
+
+<section class="card flush" data-tour="dues-table">
+  <div class="card-head pad-head"><h2>📌 Pending dues by station</h2></div>
+  {% if dues %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Station</th><th>Owner</th><th class="num">DA share (all time)</th><th class="num">Approved paid</th><th class="num">Claimed, to approve</th><th class="num">Pending dues</th></tr></thead>
+    <tbody>{% for d in dues %}<tr><td><a href="{{ url_for('ops.station', sid=d.s.id) }}#dues">{{ d.s.name }}</a></td><td class="small">{{ d.s.owner_name or '—' }}</td><td class="num">{{ o.rs(d.m.share) }}</td><td class="num">{{ o.rs(d.m.approved) }}</td><td class="num">{{ o.rs(d.m.claimed) }}</td><td class="num neg"><b>{{ o.rs(d.m.dues) }}</b></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">No pending dues. 🎉</p>{% endif %}
+</section>
+{% endblock %}

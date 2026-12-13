@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Check the list{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('import_leads') }}">← Upload a different file</a>
+<div class="page-head">
+  <div><h1>Check the list</h1>
+  <p class="muted">📄 {{ data.filename }} · {{ data.described }}</p></div>
+</div>
+
+<div class="steps-3">
+  <div class="st done"><b>✓</b><span>Upload file</span></div>
+  <div class="st on"><b>2</b><span>Check the list</span></div>
+  <div class="st"><b>3</b><span>Create &amp; allot</span></div>
+</div>
+
+<div class="kpis">
+  {{ ui.kpi('Rows found', counts.total, 'in the file', '', None, 'list') }}
+  {{ ui.kpi('Ready to import', counts.ok, 'name + phone OK', 'green', None, 'check') }}
+  {{ ui.kpi('Check these', counts.warn, 'no name / odd number', 'gold' if counts.warn else '', None, 'edit') }}
+  {{ ui.kpi('Duplicates', counts.dup, 'already in CRM or repeated', 'red' if counts.dup else '', None, 'users') }}
+  {{ ui.kpi('No / bad phone', counts.nophone, 'will be skipped', '', None, 'phone') }}
+</div>
+
+{# ---------- column chooser ---------- #}
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="remap">
+  <div class="card-head">
+    <h2>Which column is which?</h2>
+    <label class="check small"><input type="checkbox" name="has_header" {{ 'checked' if data.has_header }} data-autosubmit> First row is column titles</label>
+  </div>
+  {% if 'phone' not in data.mapping %}<div class="flash error">The phone number column wasn't found. Choose it below.</div>{% endif %}
+  <div class="colmap">
+    {% for c in range(width) %}
+      <div class="colbox {{ 'mapped' if c in col_for }} {{ 'key' if col_for.get(c) in ('name','phone') }}">
+        <span class="col-title">{{ headers[c] or ('Column ' ~ (c + 1)) }}</span>
+        <select name="col{{ c }}" data-autosubmit>
+          <option value="">— ignore —</option>
+          {% for f, label in fields.items() %}<option value="{{ f }}" {{ 'selected' if col_for.get(c) == f }}>{{ label }}</option>{% endfor %}
+        </select>
+        <span class="col-ex">{% for e in examples[c] if e %}<span>{{ e|truncate(28, True, '…') }}</span>{% else %}<span class="muted">empty</span>{% endfor %}</span>
+      </div>
+    {% endfor %}
+  </div>
+  <noscript><button class="btn mt">Update preview</button></noscript>
+</form>
+
+{# ---------- rows + create & allot ---------- #}
+<form method="post" id="import-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="import">
+
+  <div class="card table-wrap flush">
+    <div class="list-tools">
+      <label class="check"><input type="checkbox" id="pick-all" checked> Select all importable</label>
+      <span class="grow"></span>
+      <span class="legend inline"><span><i style="background:var(--green)"></i>ready</span><span><i style="background:var(--amber)"></i>check</span><span><i style="background:#CFC4D8"></i>skipped</span></span>
+    </div>
+    <table class="tbl review-tbl">
+      <thead><tr><th class="w-check"></th><th>#</th><th>Name</th><th>Phone</th><th>City</th><th>Other details</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in records %}
+        <tr class="rv-{{ r.status }}">
+          <td><input type="checkbox" name="pick" value="{{ r.i }}" class="pick" {{ 'checked' if r.status != 'skip' else 'disabled' }}></td>
+          <td class="tiny muted">{{ r.i + 1 }}</td>
+          <td>{% if r.name %}<b>{{ r.name }}</b>{% else %}<span class="muted">Lead {{ r.phone }}</span>{% endif %}</td>
+          <td class="nowrap">{{ r.phone or '—' }}{% if r.alt_phone %}<div class="tiny muted">{{ r.alt_phone }}</div>{% endif %}</td>
+          <td class="small">{{ r.city }}{% if r.state %}<span class="muted">, {{ r.state }}</span>{% endif %}</td>
+          <td class="small">
+            {% if r.email %}<div>{{ r.email }}</div>{% endif %}
+            {% for v in [r.source, r.location_type, r.budget, r.temperature] if v %}<span class="chip tiny">{{ v }}</span> {% endfor %}
+            {% if r.owner %}<span class="chip tiny plum">→ {{ r.owner }}</span>{% endif %}
+            {% if r.notes %}<div class="tiny muted clamp">{{ r.notes }}</div>{% endif %}
+          </td>
+          <td class="small">{% if r.status == 'ok' %}<span class="chip tiny green">✓ Ready</span>{% elif r.status == 'warn' %}<span class="chip tiny warn">Check</span> {{ r.reason }}{% else %}<span class="chip tiny">Skip</span> <span class="muted">{{ r.reason }}</span>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty">No rows found. Check the column choices above.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if more %}<p class="pad small muted">Showing the first 3,000 rows — {{ more }} more are not shown and will not be imported. Split the file to import them.</p>{% endif %}
+  </div>
+
+  <section class="card create-box">
+    <h2>Create the list &amp; allot</h2>
+    <div class="row2">
+      <label>List name <input name="batch" value="{{ data.batch }}" maxlength="80"><span class="hint">Use it later to find these leads, e.g. “Ahmedabad Expo Dec”.</span></label>
+      <label>Source for leads without one
+        <select name="source"><option value="">—</option>{% for s in SOURCES %}<option>{{ s }}</option>{% endfor %}</select></label>
+    </div>
+    <span class="field-label">Allot to the First Impression team</span>
+    <div class="role-pick horiz">
+      <label><input type="radio" name="allot" value="even" {{ 'checked' if stage1_team }}><span><b>⚖️ Share evenly</b><small>Fewest active leads get the next one</small></span></label>
+      <label><input type="radio" name="allot" value="none" {{ 'checked' if not stage1_team }}><span><b>Allot later</b><small>Pick people lead by lead on the next screen</small></span></label>
+      {% if 'owner' in data.mapping %}<label><input type="radio" name="allot" value="file"><span><b>Use the file's column</b><small>Matches team names / login IDs</small></span></label>{% endif %}
+      {% for u in stage1_team %}
+        <label><input type="radio" name="allot" value="{{ u.id }}"><span><b>All to {{ u.full_name }}</b><small>{{ 'in training' if not u.training_done_at else 'First Impression' }}</small></span></label>
+      {% endfor %}
+    </div>
+    {% if not stage1_team %}<p class="small muted">No First Impression members yet — <a href="{{ url_for('team') }}">add them</a>, or import now and allot later.</p>{% endif %}
+    <div class="form-foot">
+      <span class="muted small" id="pick-count"></span>
+      <button class="btn primary big" id="import-btn">Create list</button>
+    </div>
+  </section>
+</form>
+{% endblock %}

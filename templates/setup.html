@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}First-time setup{% endblock %}
+{% block bodyclass %}login-page{% endblock %}
+{% block content %}
+<div class="login-split">
+  <section class="login-hero">
+    <div class="mandala"></div>
+    {{ ui.logo(64) }}
+    <h1>Welcome to your CRM.<br><span>Let's create the Admin login.</span></h1>
+    <p>This page appears only once, on a brand-new server. The Admin controls every other login, so choose a strong password and keep it private.</p>
+  </section>
+  <section class="login-box">
+    <h2>Create the Admin</h2>
+    {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+    <form method="post" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Setup code <span class="muted small">(from the file data/SETUP-CODE.txt on the server, or the server log)</span>
+        <input name="code" required autocapitalize="characters" placeholder="XXXX-XXXX-XXXX"></label>
+      <label>Your full name<input name="full_name" value="{{ form.full_name }}" required></label>
+      <label>Login ID<input name="username" value="{{ form.username }}" required pattern="[A-Za-z0-9._\-]{3,40}" autocapitalize="none"></label>
+      <label>Password <span class="muted small">({{ min_pw }}+ characters, not easy to guess)</span><input name="password" type="password" minlength="{{ min_pw }}" required autocomplete="new-password"></label>
+      <label>Password again<input name="password2" type="password" minlength="{{ min_pw }}" required autocomplete="new-password"></label>
+      <button class="btn primary wide big">Create Admin &amp; log in</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Team & logins{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Team &amp; logins</h1>
+  <p class="muted">{% if me.role == 'admin' %}Business development logins. Operations logins are under Operations → People.{% else %}Create and manage the callers' logins (Category 1, 2 and 3).{% endif %}</p></div>
+</div>
+
+<div class="grid g-team">
+  <div>
+  {% for role, label in ROLES.items() if role in users|map(attribute='role')|list or role in choices %}
+    {% set members = users|selectattr('role', 'equalto', role)|list %}
+    <section class="card">
+      <div class="card-head"><h2><span class="chip role r-{{ role }}">{{ label }}</span> <span class="muted small">{{ members|length }}</span></h2></div>
+      {% if role == 'stage1' %}<p class="small muted">First callers. They must finish the training and pass the quiz before their leads unlock.</p>{% endif %}
+      {% if role == 'stage2' %}<p class="small muted">Closers. They work only leads assigned to them and can view (not change) everything else.</p>{% endif %}
+      <div class="member-grid">
+      {% for u in members %}
+        <a class="member {{ 'off' if not u.active }}" href="{{ url_for('team_edit', uid=u.id) }}">
+          {{ ui.avatar(u.full_name) }}
+          <span class="m-text">
+            <b>{{ u.full_name }}</b>
+            <span class="small muted">ID: {{ u.username }}{% if not u.active %} · switched off{% endif %}</span>
+            {% if role not in ('admin', 'bd_admin') %}
+            <span class="m-stats"><span>{{ u.active }} active</span><span>{{ u.calls_today }} calls today</span><span>{{ u.calls_total }} total</span></span>
+            {% endif %}
+            {% if role == 'stage1' %}
+              {% if u.training_done_at %}<span class="chip tiny green">✓ Trained{% if u.training_score %} · {{ u.training_score }}%{% endif %}</span>
+              {% else %}<span class="chip tiny warn">Training {{ u.modules_done }}/{{ module_total }}</span>{% endif %}
+            {% endif %}
+          </span>
+          <span class="m-edit">{{ ui.icon('edit', 16) }}</span>
+        </a>
+      {% else %}
+        <p class="muted small">Nobody yet.</p>
+      {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+  </div>
+
+  <section class="card sticky">
+    <h2>Add a team member</h2>
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Full name<input name="full_name" required placeholder="e.g. Pooja Sharma"></label>
+      <label>Login ID<input name="username" required pattern="[A-Za-z0-9._\-]{3,40}" placeholder="e.g. pooja" autocapitalize="none"><span class="hint">Letters, numbers, dot, dash — no spaces.</span></label>
+      <label>Password<input name="password" required minlength="8" type="text" autocomplete="new-password" placeholder="8+ characters, not easy to guess"></label>
+      <label>Mobile (optional)<input name="phone" inputmode="tel"></label>
+      <span class="field-label">Category</span>
+      <div class="role-pick">
+        <label><input type="radio" name="role" value="stage1" checked><span><b>First Impression</b><small>Category 1 · first calls, qualification, transfer. Training required.</small></span></label>
+        <label><input type="radio" name="role" value="stage2"><span><b>Closing Team</b><small>Category 2 · meetings, conversion, payments.</small></span></label>
+        <label><input type="radio" name="role" value="stage3"><span><b>Field Meetings</b><small>Category 3 · in-person meetings with GPS check-in.</small></span></label>
+        {% if 'bd_admin' in choices %}<label><input type="radio" name="role" value="bd_admin"><span><b>Business Dev. Admin</b><small>Runs calls: leads, allotment, transfers, callers' logins, reports. No Operations or Super Admin area.</small></span></label>{% endif %}
+        {% if 'admin' in choices %}<label><input type="radio" name="role" value="admin"><span><b>Super Admin</b><small>Everything in all three areas. Give this to very few people.</small></span></label>{% endif %}
+      </div>
+      <button class="btn primary wide">Create login</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

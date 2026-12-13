@@ -1,0 +1,49 @@
+{% macro stage(s) -%}
+<span class="chip tiny opp-st s-{{ s }}">{{ OPP_STAGES.get(s, s) }}</span>
+{%- endmacro %}
+
+{% macro kind(k, short=False) -%}
+<span class="opp-kind k-{{ k }}">{{ OPP_ICONS.get(k, '💼') }}{% if not short %} {{ OPP_KINDS.get(k, k) }}{% endif %}</span>
+{%- endmacro %}
+
+{% macro outcome(o) -%}
+{% if o == 'positive' %}<span class="chip tiny green">👍 Positive</span>
+{% elif o == 'negative' %}<span class="chip tiny red-chip">👎 Negative</span>
+{% elif o == 'neutral' %}<span class="chip tiny">😐 Neutral</span>{% endif %}
+{%- endmacro %}
+
+{# Plan or log a meeting. m = existing meeting (edit) or None (new) #}
+{% macro meet_form(action, m, MEET_MODES, MEET_STATUS, OUTCOMES, button) -%}
+{% set st = (m.status if m else 'planned') %}
+<form method="post" action="{{ action }}" class="stack meet-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="pill-choice">
+    <label><input type="radio" name="status" value="planned" {{ 'checked' if st == 'planned' }}><span>📅 Plan a meeting</span></label>
+    <label><input type="radio" name="status" value="done" {{ 'checked' if st == 'done' }}><span>✅ It happened: log it</span></label>
+    {% if m %}<label><input type="radio" name="status" value="cancelled" {{ 'checked' if st == 'cancelled' }}><span>✕ Cancelled</span></label>{% endif %}
+  </div>
+  <div class="row3">
+    <label>Date<input type="date" name="meet_date" required value="{{ m.meet_at[:10] if m else '' }}"></label>
+    <label>Time<input type="time" name="meet_time" value="{{ m.meet_at[11:16] if m else '11:00' }}"></label>
+    <label>How<select name="mode">{% for x in MEET_MODES %}<option {{ 'selected' if m and m.mode == x }}>{{ x }}</option>{% endfor %}</select></label>
+  </div>
+  <label>With whom <span class="hint">their people: name, designation, phone</span>
+    <input name="with_whom" maxlength="500" value="{{ m.with_whom if m else '' }}" placeholder="e.g. Mr. R. Shah (Project Director), Ms. Iyer (Procurement)"></label>
+  <div class="row2">
+    <label>Place / link<input name="place" maxlength="200" value="{{ m.place if m else '' }}" placeholder="Office address, site, or meeting link"></label>
+    <label>From our side<input name="our_team" maxlength="300" value="{{ m.our_team if m else '' }}" placeholder="Who attended / will attend"></label>
+  </div>
+  <label>Agenda<textarea name="agenda" rows="2" maxlength="2000" placeholder="What will be discussed">{{ m.agenda if m and m.agenda else '' }}</textarea></label>
+  <div data-show-if="status=done" class="stack">
+    <label>How did it go? <span class="hint">what was discussed, their requirement, budget, objections, what was agreed</span>
+      <textarea name="summary" rows="4" maxlength="5000" data-required-if-shown>{{ m.summary if m and m.summary else '' }}</textarea></label>
+    <span class="field-label">Overall</span>
+    <div class="pill-choice">{% for k, v in OUTCOMES.items() %}<label><input type="radio" name="outcome" value="{{ k }}" {{ 'checked' if (m and m.outcome == k) or (not (m and m.outcome) and k == 'neutral') }}><span>{{ v }}</span></label>{% endfor %}</div>
+    <div class="row3">
+      <label class="span2">Next step<input name="next_step" maxlength="300" value="{{ m.next_step if m and m.next_step else '' }}" placeholder="e.g. Send proposal with 3D layout"></label>
+      <label>By date<input type="date" name="next_date" value="{{ m.next_at[:10] if m and m.next_at else '' }}"></label>
+    </div>
+  </div>
+  <button class="btn primary">{{ button }}</button>
+</form>
+{%- endmacro %}

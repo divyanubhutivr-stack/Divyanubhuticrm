@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% import "_blocks.html" as b %}
+{% block title %}Change the entire SOP{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('sop_manage') }}">← Edit SOP</a>
+<div class="page-head">
+  <div><span class="eyebrow">Admin · whole SOP</span><h1>Change the entire SOP</h1>
+  <p class="muted">Replace every section at once — from a Word / PDF file or by editing all of it in one box. A backup is saved first, so you can always undo.</p></div>
+  <a class="btn" href="{{ url_for('sop') }}">👁 View SOP</a>
+</div>
+
+{% if plan is not none %}
+{# ------------------------------------------------ preview ------------------------------------------------ #}
+<section class="card replace-preview">
+  <div class="card-head">
+    <h2>👁 Preview{% if source %} — {{ source }}{% endif %}</h2>
+    <span class="chip warn">Nothing changed yet</span>
+  </div>
+  <p class="small">The new SOP has <b>{{ plan|length }} section{{ 's' if plan|length != 1 }}</b>.
+    {% set kept = plan|selectattr('match')|list|length %}
+    {% if kept %}{{ kept }} match an existing section by title and keep their videos, PDFs and trainee progress.{% endif %}
+    {% if removed %}<b>{{ removed|length }}</b> current section{{ 's' if removed|length != 1 }} will be removed{% if removed|map(attribute='files')|sum %} (their {{ removed|map(attribute='files')|sum }} file(s) move to Company documents){% endif %}: {{ removed|map(attribute='title')|join(', ') }}.{% endif %}
+  </p>
+  <ol class="plan-list">
+  {% for s in plan %}
+    <li>
+      <details>
+        <summary>
+          <span class="sec-num">{{ loop.index }}</span>
+          <span class="plan-title"><b>{{ s.title }}</b>
+            <span class="sec-tags">
+              {% if s.match %}<span class="chip tiny green">✓ updates existing{% if s.files %} · keeps {{ s.files }} file{{ 's' if s.files > 1 }}{% endif %}</span>{% else %}<span class="chip tiny brand">＋ new section</span>{% endif %}
+              {% if s.training %}<span class="chip tiny">🎓 Training</span>{% else %}<span class="chip tiny">📖 Reference</span>{% endif %}
+              {% if s.hidden %}<span class="chip tiny">Hidden</span>{% endif %}
+              <span class="tiny muted">{{ s.blocks|length }} part{{ 's' if s.blocks|length != 1 }}</span>
+            </span>
+          </span>
+          <span class="tiny muted">show ▾</span>
+        </summary>
+        <div class="lesson plan-body">
+          {% if s.goal %}<p class="goal">🎯 {{ s.goal }}</p>{% endif %}
+          {{ b.render_blocks(s.blocks) }}
+        </div>
+      </details>
+    </li>
+  {% endfor %}
+  </ol>
+  <div class="form-foot">
+    <span class="tiny muted grow">Something wrong? Fix it in the text box below and press Preview again — or fix the file and upload it again.</span>
+    <button form="all-text" name="action" value="replace" class="btn primary big" data-confirm="Replace the ENTIRE SOP with this? A backup is saved — you can undo it on this page.">✓ Replace entire SOP with this</button>
+  </div>
+</section>
+{% endif %}
+
+<div class="grid g-3-2">
+  {# ------------------------------------------------ upload ------------------------------------------------ #}
+  <section class="card">
+    <h2>⬆️ Upload a new SOP file</h2>
+    <form method="post" enctype="multipart/form-data" id="sop-upload">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="upload">
+      <label class="drop up-drop">
+        <b>📄 Word (.docx), PDF or text file</b>
+        <span class="tiny muted">Each <b>Heading 1</b> (or biggest heading) becomes a section · Heading 2 = sub-heading · lists, tables and “You: / Lead:” script lines are kept</span>
+        <input type="file" name="file" accept=".docx,.pdf,.txt,.md" required>
+      </label>
+      <div class="form-foot">
+        <button name="mode" value="preview" class="btn">👁 Preview first</button>
+        <button name="mode" value="now" class="btn primary" data-confirm="Replace the ENTIRE SOP with this file now? A backup is saved — you can undo it on this page.">⚡ Replace entire SOP now</button>
+      </div>
+    </form>
+  </section>
+  {# ------------------------------------------------ download ------------------------------------------------ #}
+  <section class="card">
+    <h2>⬇️ Download the current SOP</h2>
+    <p class="small muted">Easiest way to change everything: download it as Word, edit it there, then upload it back on the left.</p>
+    <div class="media-actions">
+      <a class="btn primary" href="{{ url_for('sop_export', fmt='docx') }}">📝 Word (.docx)</a>
+      <a class="btn" href="{{ url_for('sop_export', fmt='txt') }}">📄 Text (.txt)</a>
+      <a class="btn ghost" href="{{ url_for('sop') }}" target="_blank" rel="noopener" title="Opens the SOP — then use Print → Save as PDF">🖨 PDF</a>
+    </div>
+    <hr class="sep">
+    <form method="post" data-confirm="Put back the ORIGINAL SOP text for every section? Sections you added will be removed (their files move to Company documents). A backup is saved first.">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button name="action" value="reset_all" class="btn danger small">↺ Reset the entire SOP to the original</button>
+    </form>
+  </section>
+</div>
+
+{# ------------------------------------------------ one big text box ------------------------------------------------ #}
+<form method="post" class="card" id="all-text">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="source" value="{{ source or '' }}">
+  <div class="card-head"><h2>✏️ Edit the whole SOP in one box</h2>
+    <span class="tiny muted">A line starting with <code># </code> starts a new section</span></div>
+  <div class="grid g-detail">
+    <textarea name="text" class="sop-text all-text" rows="30" spellcheck="true">{{ text }}</textarea>
+    <aside class="help-side">
+      <table class="tbl help-tbl">
+        <tr><td><code># Section title</code></td><td class="small"><b>new section</b></td></tr>
+        <tr><td><code>Goal: …</code></td><td class="small">right under the title (optional)</td></tr>
+        <tr><td><code>Minutes: 8</code></td><td class="small">reading time (optional)</td></tr>
+        <tr><td><code>Training: no</code></td><td class="small">reference only, not in training</td></tr>
+        {% for code, what in help %}<tr><td><code>{{ code }}</code></td><td class="small">{{ what }}</td></tr>{% endfor %}
+      </table>
+      <p class="tiny muted">Sections keep their videos &amp; PDFs as long as the title stays the same.</p>
+    </aside>
+  </div>
+  <div class="form-foot">
+    <span class="grow"></span>
+    <button name="action" value="preview" class="btn">👁 Preview</button>
+    <button name="action" value="replace" class="btn primary" data-confirm="Replace the ENTIRE SOP with this text? A backup is saved — you can undo it below.">💾 Replace entire SOP</button>
+  </div>
+</form>
+
+{# ------------------------------------------------ backups ------------------------------------------------ #}
+<section class="card" id="versions">
+  <div class="card-head"><h2>🕘 Backups — undo a change</h2><span class="tiny muted">A copy is saved automatically before every full replace (last 30 kept)</span></div>
+  {% if versions %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Saved</th><th>What happened next</th><th class="num">Sections</th><th>By</th><th></th></tr></thead>
+    <tbody>
+    {% for v in versions %}
+      <tr>
+        <td class="nowrap small">{{ v.created_at|nicedt }}</td>
+        <td class="small">{{ v.label }}</td>
+        <td class="num">{{ v.n_sections }}</td>
+        <td class="small">{{ v.full_name or '—' }}</td>
+        <td><form method="post" data-confirm="Put the SOP back to how it was on {{ v.created_at|nicedt }}? The current SOP is backed up first.">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="vid" value="{{ v.id }}">
+          <button name="action" value="restore" class="btn small">↶ Restore this</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="small muted">No backups yet — one is made the first time you replace the SOP.</p>{% endif %}
+</section>
+{% endblock %}

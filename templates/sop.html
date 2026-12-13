@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% import "_blocks.html" as b %}
+{% import "_sop_media.html" as sm with context %}
+{% block title %}Calling SOP{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Standard Operating Procedure</span><h1>Divyanubhuti Calling SOP</h1>
+  <p class="muted">How every First Impression and Closing Team member talks to franchise leads. Keep it open while you call.</p></div>
+  <div class="head-actions">
+    {% if me.role in SALES_ADMINS %}<a class="btn primary" href="{{ url_for('sop_manage') }}">✏️ Edit SOP &amp; upload files</a>
+    <a class="btn" href="{{ url_for('sop_replace') }}">🔄 Change entire SOP</a>{% endif %}
+    <button class="btn" data-print>🖨 Print / save as PDF</button>
+  </div>
+</div>
+
+<section class="card sop-flow">
+  <h2>The lead journey</h2>
+  <div class="flow">
+    <div class="fstep"><b>1</b><span>Admin allots lead</span></div>
+    <div class="fstep"><b>2</b><span>First call within 24 h</span></div>
+    <div class="fstep"><b>3</b><span>Qualify: 6 questions</span></div>
+    <div class="fstep"><b>4</b><span>Follow-ups &amp; auto-retries</span></div>
+    <div class="fstep hot"><b>5</b><span>Transfer with handover note</span></div>
+    <div class="fstep plum"><b>6</b><span>Closer: meeting / visit / proposal</span></div>
+    <div class="fstep green"><b>7</b><span>Converted → payments → centre live</span></div>
+  </div>
+</section>
+
+{% if files.get(general_key) %}
+<section class="card">{{ sm.media(files[general_key], seen, 'Company documents & videos') }}</section>
+{% endif %}
+
+<nav class="sop-toc card">
+  {% for m in sections %}<a href="#{{ m.key }}">{{ loop.index }}. {{ m.title }}</a>{% endfor %}
+</nav>
+
+{% for m in sections %}
+<article class="card lesson" id="{{ m.key }}">
+  <span class="eyebrow">Section {{ loop.index }}{% if not m.in_training %} · reference{% endif %}</span>
+  {% if me.role in SALES_ADMINS %}<a class="btn small ghost edit-corner" href="{{ url_for('sop_edit', key=m.key) }}">✏️ Edit</a>{% endif %}
+  <h2>{{ m.title }}</h2>
+  {% if m.goal %}<p class="goal">🎯 {{ m.goal }}</p>{% endif %}
+  {{ b.render_blocks(m.blocks) }}
+  {{ sm.media(files.get(m.key, []), seen) }}
+</article>
+{% else %}
+<div class="card empty">The SOP is empty.{% if me.role in SALES_ADMINS %} <a href="{{ url_for('sop_manage') }}">Add a section</a>.{% endif %}</div>
+{% endfor %}
+{% endblock %}

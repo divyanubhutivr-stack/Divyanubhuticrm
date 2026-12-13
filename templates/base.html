@@ -1,0 +1,229 @@
+{% import "_ui.html" as ui with context %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#3B1F52">
+  <title>{% block title %}CRM{% endblock %} · Divyanubhuti</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <link rel="icon" href="{{ asset('icon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ asset('icon-192.png') }}">
+  <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Divya CRM">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/plus-jakarta-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ asset('style.css') }}">
+</head>
+{% set tour = tour_state() if me else None %}
+<body class="{% if me %}has-nav{% endif %} {% block bodyclass %}{% endblock %}"{% if tour %} data-tour-key="{{ tour.key }}" data-tour-auto="{{ '1' if tour.auto else '0' }}"{% endif %}>
+{% if me %}
+{% set ep = request.endpoint or '' %}
+{% set locked = needs_training(me) %}
+{% set opsrole = me.role in OPS_ROLES %}
+{% set sales_admin = me.role in ('admin','bd_admin') %}
+{% set lv = ops_level(me) %}
+{# Admin works in three separate areas; everyone else only ever sees their own team's area #}
+{% set admin_eps = ('admin_hub','team','team_edit','security_log','backups','ops.settings','account_password','help_tours') %}
+{% set ws = ('admin' if ep in admin_eps else ('ops' if ep.startswith('ops.') and ep not in ('ops.opportunities','ops.opportunity','ops.opp_new','ops.opp_edit','ops.opp_meetings','ops.opp_meeting') else 'bd')) if me.role == 'admin' else ('ops' if opsrole else 'bd') %}
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="{{ url_for('admin_hub') if me.role == 'admin' else url_for('home') }}">
+    {{ ui.logo(38) }}
+    <span><b>Divyanubhuti</b><small>{{ {'ops': 'Operations', 'bd': 'Business development', 'admin': 'Super Admin'}[ws] }}</small></span>
+  </a>
+  {% if me.role == 'admin' %}
+  <div class="ws-switch" data-tour="ws-switch">
+    <a href="{{ url_for('home') }}" class="{{ 'on' if ws == 'bd' }}">📞<span>Business dev.</span></a>
+    <a href="{{ url_for('ops.home') }}" class="{{ 'on' if ws == 'ops' }}">📍<span>Operations</span></a>
+    <a href="{{ url_for('admin_hub') }}" class="{{ 'on' if ws == 'admin' }}">🛡️<span>Super Admin</span></a>
+  </div>
+  {% endif %}
+  <nav class="side-nav">
+    {% if me.role == 'admin' and ws == 'admin' %}
+      <span class="nav-label">Admin</span>
+      <a href="{{ url_for('admin_hub') }}" class="{{ 'on' if ep == 'admin_hub' }}">{{ ui.icon('home') }} Admin home</a>
+      <span class="nav-label">Logins</span>
+      <a href="{{ url_for('team') }}" class="{{ 'on' if ep in ('team','team_edit') }}">{{ ui.icon('users') }} Business dev. team</a>
+      <a href="{{ url_for('ops.people') }}">{{ ui.icon('users') }} Operations people</a>
+      <span class="nav-label">Safety &amp; settings</span>
+      <a href="{{ url_for('security_log') }}" class="{{ 'on' if ep == 'security_log' }}">{{ ui.icon('check') }} Security log</a>
+      <a href="{{ url_for('backups') }}" class="{{ 'on' if ep == 'backups' }}">{{ ui.icon('download') }} Backups</a>
+      <a href="{{ url_for('ops.settings') }}" class="{{ 'on' if ep == 'ops.settings' }}">{{ ui.icon('edit') }} Ops settings</a>
+      <a href="{{ url_for('account_password') }}" class="{{ 'on' if ep == 'account_password' }}">{{ ui.icon('check') }} My password</a>
+      <a href="{{ url_for('help_tours') }}" class="{{ 'on' if ep == 'help_tours' }}">{{ ui.icon('grad') }} Guided tours</a>
+    {% elif me.role == 'admin' and ws == 'ops' %}
+      <span class="nav-label">Operations</span>
+      <a href="{{ url_for('ops.home') }}" class="{{ 'on' if ep == 'ops.home' }}">{{ ui.icon('home') }} Ops dashboard</a>
+      <a href="{{ url_for('ops.station_list') }}" class="{{ 'on' if ep in ('ops.station_list','ops.station') }}">{{ ui.icon('columns') }} Stations</a>
+      <a href="{{ url_for('ops.attendance') }}" class="{{ 'on' if ep == 'ops.attendance' }}">{{ ui.icon('clock') }} Attendance</a>
+      <a href="{{ url_for('ops.payments') }}" class="{{ 'on' if ep == 'ops.payments' }}">{{ ui.icon('rupee') }} Payments <span class="nav-count" data-count="approvals"></span></a>
+      <a href="{{ url_for('ops.tickets') }}" class="{{ 'on' if ep in ('ops.tickets','ops.ticket') }}">{{ ui.icon('inbox') }} Tickets</a>
+      <a href="{{ url_for('ops.broadcasts') }}" class="{{ 'on' if ep == 'ops.broadcasts' }}">{{ ui.icon('bell') }} Broadcasts</a>
+      <span class="nav-label">🛡️ Operations admin</span>
+      <a href="{{ url_for('ops.people') }}" class="{{ 'on' if ep in ('ops.people','ops.person') }}">{{ ui.icon('users') }} Franchise &amp; staff</a>
+      <a href="{{ url_for('ops.agreements') }}" class="{{ 'on' if ep == 'ops.agreements' }}">{{ ui.icon('check') }} Agreements &amp; KYC</a>
+      <a href="{{ url_for('ops.inventory') }}" class="{{ 'on' if ep == 'ops.inventory' }}">{{ ui.icon('list') }} Devices</a>
+      <a href="{{ url_for('ops.reports') }}" class="{{ 'on' if ep == 'ops.reports' }}">{{ ui.icon('chart') }} Ops reports</a>
+      <a href="{{ url_for('ops.learn') }}" class="{{ 'on' if ep in ('ops.learn','ops.guide') }}">{{ ui.icon('grad') }} Ops guides</a>
+    {% elif opsrole %}
+      <span class="nav-label">Operations</span>
+      <a href="{{ url_for('ops.home') }}" class="{{ 'on' if ep == 'ops.home' }}">{{ ui.icon('home') }} {{ 'My station' if me.role == 'staff' else 'Dashboard' }}</a>
+      {% if lv >= 2 %}<a href="{{ url_for('ops.station_list') }}" class="{{ 'on' if ep in ('ops.station_list','ops.station') }}">{{ ui.icon('columns') }} Stations</a>{% endif %}
+      <a href="{{ url_for('ops.attendance') }}" class="{{ 'on' if ep == 'ops.attendance' }}">{{ ui.icon('clock') }} Attendance</a>
+      {% if lv >= 2 %}<a href="{{ url_for('ops.payments') }}" class="{{ 'on' if ep == 'ops.payments' }}">{{ ui.icon('rupee') }} Payments{% if lv >= 3 %} <span class="nav-count" data-count="approvals"></span>{% endif %}</a>{% endif %}
+      <a href="{{ url_for('ops.tickets') }}" class="{{ 'on' if ep in ('ops.tickets','ops.ticket') }}">{{ ui.icon('inbox') }} Tickets</a>
+      <a href="{{ url_for('ops.broadcasts') }}" class="{{ 'on' if ep == 'ops.broadcasts' }}">{{ ui.icon('bell') }} Announcements{% if ops_unread() %} <span class="nav-count">{{ ops_unread() }}</span>{% endif %}</a>
+      {% if lv >= 2 %}
+      <span class="nav-label">{{ '🛡️ Operations admin' if lv >= 5 else 'Manage' }}</span>
+      <a href="{{ url_for('ops.people') }}" class="{{ 'on' if ep in ('ops.people','ops.person') }}">{{ ui.icon('users') }} {{ 'My staff' if me.role == 'franchise' else 'People' }}</a>
+      <a href="{{ url_for('ops.agreements') }}" class="{{ 'on' if ep == 'ops.agreements' }}">{{ ui.icon('check') }} Agreements &amp; KYC</a>
+      <a href="{{ url_for('ops.inventory') }}" class="{{ 'on' if ep == 'ops.inventory' }}">{{ ui.icon('list') }} Devices</a>
+      <a href="{{ url_for('ops.reports') }}" class="{{ 'on' if ep == 'ops.reports' }}">{{ ui.icon('chart') }} Reports</a>
+      {% if lv >= 5 %}<a href="{{ url_for('ops.settings') }}" class="{{ 'on' if ep == 'ops.settings' }}">{{ ui.icon('edit') }} Ops settings</a>{% endif %}
+      {% if lv >= 4 %}
+      <span class="nav-label">Business</span>
+      <a href="{{ url_for('ops.opportunities') }}" class="{{ 'on' if ep in ('ops.opportunities','ops.opportunity','ops.opp_new','ops.opp_edit') }}">{{ ui.icon('rupee') }} Opportunities</a>
+      <a href="{{ url_for('ops.opp_meetings') }}" class="{{ 'on' if ep in ('ops.opp_meetings','ops.opp_meeting') }}">{{ ui.icon('clock') }} Business meetings</a>
+      {% endif %}
+      {% else %}
+      <a href="{{ url_for('ops.person', uid=me.id) }}" class="{{ 'on' if ep == 'ops.person' }}">{{ ui.icon('users') }} My profile &amp; documents</a>
+      {% endif %}
+      <span class="nav-label">Learn</span>
+      <a href="{{ url_for('ops.learn') }}" class="{{ 'on' if ep in ('ops.learn','ops.guide') }}">{{ ui.icon('grad') }} {{ 'Training' if me.role == 'staff' else 'Guides & training' }}</a>
+    {% elif locked %}
+      <a href="{{ url_for('training') }}" class="{{ 'on' if ep.startswith('training') }}">{{ ui.icon('grad') }} Training</a>
+      <a href="{{ url_for('sop') }}" class="{{ 'on' if ep.startswith('sop') }}">{{ ui.icon('book') }} Calling SOP</a>
+    {% else %}
+      {% if me.role == 'stage3' %}
+      <span class="nav-label">Work</span>
+      <a href="{{ url_for('field_home') }}" class="{{ 'on' if ep in ('field_home','field_meeting') }}">{{ ui.icon('clock') }} My meetings</a>
+      <a href="{{ url_for('sop') }}" class="{{ 'on' if ep.startswith('sop') }}">{{ ui.icon('book') }} SOP</a>
+      {% else %}
+      <span class="nav-label">Work</span>
+      <a href="{{ url_for('home') }}" class="{{ 'on' if ep == 'home' }}">{{ ui.icon('home') }} {{ 'Calls dashboard' if sales_admin else 'My Day' }}</a>
+      {% if not sales_admin %}
+        <a href="{{ url_for('leads', view='queue') }}" class="{{ 'on' if ep == 'leads' and request.args.get('view','queue') != 'overview' }}">{{ ui.icon('phone') }} Call queue</a>
+      {% else %}
+        <a href="{{ url_for('leads') }}" class="{{ 'on' if ep in ('leads','lead_detail','lead_edit','lead_new') }}">{{ ui.icon('list') }} All leads</a>
+        <a href="{{ url_for('transfers') }}" class="{{ 'on' if ep == 'transfers' }}">{{ ui.icon('inbox') }} Transfers <span class="nav-count" data-count="transfer"></span></a>
+        <a href="{{ url_for('field_home') }}" class="{{ 'on' if ep in ('field_home','field_meeting') }}">{{ ui.icon('clock') }} Field meetings</a>
+      {% endif %}
+      <a href="{{ url_for('pipeline') }}" class="{{ 'on' if ep == 'pipeline' }}">{{ ui.icon('columns') }} Pipeline</a>
+      {% if me.role == 'stage2' %}
+        <a href="{{ url_for('leads', view='overview') }}" class="{{ 'on' if ep == 'leads' and request.args.get('view') == 'overview' }}">{{ ui.icon('list') }} All leads <small class="ro">view</small></a>
+      {% endif %}
+      <a href="{{ url_for('partners') }}" class="{{ 'on' if ep == 'partners' }}">{{ ui.icon('rupee') }} Partners &amp; payments</a>
+      <a href="{{ url_for('transcripts') }}" class="{{ 'on' if ep in ('transcripts','call_transcript') }}">{{ ui.icon('book') }} Call transcripts</a>
+      {% if me.role in TEAM_VIEWERS %}
+      <a href="{{ url_for('team_activity') }}" class="{{ 'on' if ep == 'team_activity' }}">{{ ui.icon('users') }} Team activity</a>
+      {% if me.role == 'stage2' %}<a href="{{ url_for('field_home') }}" class="{{ 'on' if ep in ('field_home','field_meeting') }}">{{ ui.icon('clock') }} Field meetings</a>{% endif %}
+      {% endif %}
+      {% if sales_admin %}
+        <span class="nav-label">🛡️ Business dev. admin</span>
+        <a href="{{ url_for('reports') }}" class="{{ 'on' if ep == 'reports' }}">{{ ui.icon('chart') }} Call reports</a>
+        <a href="{{ url_for('import_leads') }}" class="{{ 'on' if ep == 'import_leads' }}">{{ ui.icon('upload') }} Import leads</a>
+        <a href="{{ url_for('team') }}" class="{{ 'on' if ep in ('team','team_edit') and me.role == 'bd_admin' }}">{{ ui.icon('users') }} Team &amp; logins</a>
+        <span class="nav-label">Tenders &amp; projects</span>
+        <a href="{{ url_for('ops.opportunities') }}" class="{{ 'on' if ep in ('ops.opportunities','ops.opportunity','ops.opp_new','ops.opp_edit') }}">{{ ui.icon('rupee') }} Opportunities</a>
+        <a href="{{ url_for('ops.opp_meetings') }}" class="{{ 'on' if ep in ('ops.opp_meetings','ops.opp_meeting') }}">{{ ui.icon('clock') }} Business meetings</a>
+      {% endif %}
+      <span class="nav-label">Learn</span>
+      <a href="{{ url_for('sop') }}" class="{{ 'on' if ep.startswith('sop') }}">{{ ui.icon('book') }} Calling SOP</a>
+      {% if not sales_admin %}<a href="{{ url_for('training') }}" class="{{ 'on' if ep.startswith('training') }}">{{ ui.icon('grad') }} Training</a>{% endif %}
+      {% endif %}
+    {% endif %}
+  </nav>
+  <div class="side-user">
+    {{ ui.avatar(me.full_name) }}
+    <span><b>{{ me.full_name }}</b><small>{{ ROLES.get(me.role) or ROLE_LABELS.get(me.role) }} · {{ me.username }}{% if me.role in ('admin','bd_admin','ops_admin') %} · <a href="{{ url_for('account_password') }}">password</a>{% endif %} · <a href="{{ url_for('help_tours') }}">guides</a></small></span>
+    <form method="post" action="{{ url_for('logout') }}" class="logout-form"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="icon-btn" title="Log out" aria-label="Log out">{{ ui.icon('logout') }}</button></form>
+  </div>
+</aside>
+<div class="scrim" data-nav-close></div>
+
+<header class="topbar">
+  <button class="icon-btn menu-btn" data-nav-toggle aria-label="Menu">{{ ui.icon('menu', 22) }}</button>
+  {% if not locked and me.role != 'stage3' and not opsrole %}
+  <form class="search" action="{{ url_for('leads') }}" method="get">
+    {{ ui.icon('search', 16) }}
+    <input name="q" placeholder="Search name, phone, city…" value="{{ request.args.get('q','') if ep == 'leads' else '' }}">
+    {% if me.role == 'stage2' %}<input type="hidden" name="view" value="overview">{% elif me.role == 'stage1' %}<input type="hidden" name="view" value="active">{% endif %}
+  </form>
+  {% else %}<span class="grow"></span>{% endif %}
+  <div class="top-actions">
+    <button class="btn small tour-btn" id="tour-help" type="button" title="{{ 'Show me around this screen again' if tour else 'All guides' }}" aria-label="Show the guided tour of this page">▶ <span class="tb-long">{{ 'Page tour' if tour else 'Guides' }}</span><span class="tb-short">{{ 'Tour' if tour else 'Help' }}</span></button>
+    {% if not locked and me.role in SALES_ADMINS %}
+      <a class="btn primary hide-sm" href="{{ url_for('lead_new') }}">{{ ui.icon('plus', 16) }} New lead</a>
+    {% endif %}
+    {% if not locked %}
+    <div class="bell-wrap">
+      <button class="icon-btn bell" id="bell" aria-label="Alerts">{{ ui.icon('bell', 20) }}<span class="bell-count" id="bell-count" hidden>0</span></button>
+      <div class="bell-panel" id="bell-panel" hidden>
+        <div class="bell-head"><b>Alerts</b><button class="link small" id="notif-enable" hidden>Turn on pop-up alerts</button></div>
+        <div id="bell-list"><p class="muted small pad">Loading…</p></div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</header>
+{% endif %}
+
+<main class="wrap">
+  {% if DEMO_MODE and me %}
+  <div class="demo-bar">🧪 <b>Demo mode</b> · you are <b>{{ ROLES.get(me.role) or ROLE_LABELS.get(me.role) }}</b>
+    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small">⇄ Switch role</button></form></div>
+  {% endif %}
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+{% if me and not needs_training(me) %}
+<nav class="bottom-nav">
+  {% if request.endpoint == 'ops.locked' %}
+  {# documents still missing: every other screen leads back here, so only the menu (guides, log out) #}
+  {% elif me.role == 'admin' %}
+  <a href="{{ url_for('admin_hub') }}" class="{{ 'on' if request.endpoint == 'admin_hub' }}">{{ ui.icon('home', 20) }}<span>Admin</span></a>
+  <a href="{{ url_for('home') }}" class="{{ 'on' if request.endpoint == 'home' }}">{{ ui.icon('phone', 20) }}<span>Business</span></a>
+  <a href="{{ url_for('ops.home') }}" class="{{ 'on' if request.endpoint == 'ops.home' }}">{{ ui.icon('columns', 20) }}<span>Operations</span></a>
+  <a href="{{ url_for('leads') }}" class="{{ 'on' if request.endpoint == 'leads' }}">{{ ui.icon('list', 20) }}<span>Leads</span></a>
+  {% elif me.role in OPS_ROLES %}
+  <a href="{{ url_for('ops.home') }}" class="{{ 'on' if request.endpoint == 'ops.home' }}">{{ ui.icon('home', 20) }}<span>Home</span></a>
+  {% if me.role in ('staff',) %}
+  <a href="{{ url_for('ops.attendance') }}" class="{{ 'on' if request.endpoint == 'ops.attendance' }}">{{ ui.icon('clock', 20) }}<span>Attendance</span></a>
+  {% else %}
+  <a href="{{ url_for('ops.station_list') }}" class="{{ 'on' if request.endpoint in ('ops.station_list','ops.station') }}">{{ ui.icon('columns', 20) }}<span>Stations</span></a>
+  <a href="{{ url_for('ops.payments') }}" class="{{ 'on' if request.endpoint == 'ops.payments' }}">{{ ui.icon('rupee', 20) }}<span>Payments</span></a>
+  {% endif %}
+  <a href="{{ url_for('ops.tickets') }}" class="{{ 'on' if request.endpoint in ('ops.tickets','ops.ticket') }}">{{ ui.icon('inbox', 20) }}<span>Tickets</span></a>
+  {% if me.role in ('staff',) %}
+  <a href="{{ url_for('ops.learn') }}" class="{{ 'on' if request.endpoint in ('ops.learn','ops.guide') }}">{{ ui.icon('grad', 20) }}<span>Learn</span></a>
+  {% endif %}
+  {% elif me.role == 'stage3' %}
+  <a href="{{ url_for('field_home') }}" class="{{ 'on' if request.endpoint == 'field_home' }}">{{ ui.icon('clock', 20) }}<span>Meetings</span></a>
+  <a href="{{ url_for('sop') }}" class="{{ 'on' if request.endpoint == 'sop' }}">{{ ui.icon('book', 20) }}<span>SOP</span></a>
+  {% else %}
+  <a href="{{ url_for('home') }}" class="{{ 'on' if request.endpoint == 'home' }}">{{ ui.icon('home', 20) }}<span>Home</span></a>
+  {% if sales_admin %}
+    <a href="{{ url_for('leads') }}" class="{{ 'on' if request.endpoint == 'leads' }}">{{ ui.icon('list', 20) }}<span>Leads</span></a>
+    <a href="{{ url_for('transfers') }}" class="{{ 'on' if request.endpoint == 'transfers' }}">{{ ui.icon('inbox', 20) }}<span>Transfers</span></a>
+  {% else %}
+    <a href="{{ url_for('leads', view='queue') }}" class="{{ 'on' if request.endpoint == 'leads' }}">{{ ui.icon('phone', 20) }}<span>Queue</span></a>
+    <a href="{{ url_for('pipeline') }}" class="{{ 'on' if request.endpoint == 'pipeline' }}">{{ ui.icon('columns', 20) }}<span>Pipeline</span></a>
+  {% endif %}
+  <a href="{{ url_for('partners') }}" class="{{ 'on' if request.endpoint == 'partners' }}">{{ ui.icon('rupee', 20) }}<span>Partners</span></a>
+  {% endif %}
+  <button type="button" data-nav-toggle aria-label="Open the full menu">{{ ui.icon('menu', 20) }}<span>Menu</span></button>
+</nav>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+{% endif %}
+
+<script src="{{ asset('app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

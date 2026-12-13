@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Transcript · {{ lead.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="small" href="{{ url_for('lead_detail', lead_id=lead.id) }}">← {{ lead.name }}</a>
+  <h1>Call #{{ c.attempt_no or '?' }} transcript</h1>
+  <p class="muted">{{ lead.name }} · {{ lead.phone }} · {{ c.created_at|nicedt }} · {{ c.user_name or '—' }} · {{ c.result }}{% if c.duration_sec %} · {{ c.duration_sec|dur }}{% endif %}</p></div>
+  <div class="row-actions">
+    {% if segs %}<a class="btn" href="{{ url_for('call_transcript', call_id=c.id, download=1) }}">{{ ui.icon('download', 16) }} Download .txt</a>{% endif %}
+    {% if me.role in ('admin', 'bd_admin', 'stage1', 'stage2') %}<a class="btn ghost" href="{{ url_for('transcripts') }}">All transcripts</a>{% endif %}
+  </div>
+</div>
+{% if c.summary %}<section class="card"><h2>Summary</h2><p>{{ c.summary }}</p></section>{% endif %}
+{% if c.recording %}<section class="card"><h2>Recording</h2><audio controls preload="none" src="{{ url_for('recording', call_id=c.id) }}" style="width:100%"></audio></section>{% endif %}
+<section class="card transcript-full">
+  <h2>What was said <span class="muted small">{{ segs|length }} lines</span></h2>
+  {% if segs %}
+  <ul class="tr-lines">{% for s in segs %}<li><span class="ts">{{ s.t|mmss }}</span><span>{{ s.text }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">No transcript was saved for this call.</p>{% endif %}
+</section>
+{% endblock %}

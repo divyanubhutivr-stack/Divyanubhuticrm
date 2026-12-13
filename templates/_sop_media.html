@@ -1,0 +1,54 @@
+{# Files & links attached to an SOP section. files: list of dicts, seen: set of file ids #}
+{% macro media(files, seen, heading='Videos & documents') -%}
+{% if files %}
+<div class="sop-media">
+  {% if heading %}<h3 class="media-title">🎬 {{ heading }}</h3>{% endif %}
+  <div class="media-grid">
+  {% for f in files %}
+    {% set src = url_for('sop_file', fid=f.id) %}
+    <div class="media-card k-{{ f.kind }} {{ 'req' if f.required }} {{ 'seen' if f.id in seen }} {{ 'wide' if f.kind in ('video', 'pdf') or f.embed }}"
+         data-seen-url="{{ url_for('sop_seen', fid=f.id) }}">
+      <div class="media-head">
+        <span class="kind-tag">{{ {'pdf':'📄','video':'🎬','audio':'🎧','image':'🖼','doc':'📎','link':'🔗'}[f.kind] }} {{ f.label }}</span>
+        <b>{{ f.title }}</b>
+        {% if f.required %}<span class="req-pill">Required</span>{% endif %}
+        <span class="seen-pill">✓ Done</span>
+      </div>
+      {% if f.note %}<p class="small muted media-note">{{ f.note }}</p>{% endif %}
+      {% if f.kind == 'video' %}
+        <video controls playsinline preload="metadata" src="{{ src }}" data-track></video>
+        {% if f.required %}<p class="tiny muted todo-hint">Watch it to the end to complete this.</p>{% endif %}
+      {% elif f.kind == 'audio' %}
+        <audio controls preload="metadata" src="{{ src }}" data-track></audio>
+        {% if f.required %}<p class="tiny muted todo-hint">Listen to the end to complete this.</p>{% endif %}
+      {% elif f.kind == 'image' %}
+        <a href="{{ src }}" target="_blank" rel="noopener" data-open><img src="{{ src }}" alt="{{ f.title }}" loading="lazy"></a>
+      {% elif f.kind == 'pdf' %}
+        <iframe class="pdf-frame" src="{{ src }}#view=FitH" loading="lazy" title="{{ f.title }}"></iframe>
+        <div class="media-actions">
+          <a class="btn small primary" href="{{ src }}" target="_blank" rel="noopener" data-open>Open PDF ↗</a>
+          <a class="btn small" href="{{ src }}?dl=1" data-open>⬇ Download</a>
+          {% if f.required %}<button type="button" class="btn small ghost" data-mark>✓ I have read it</button>{% endif %}
+        </div>
+      {% elif f.kind == 'doc' %}
+        <div class="media-actions">
+          <a class="btn small primary" href="{{ src }}" data-open>⬇ Download {{ f.original }}</a>
+          {% if f.size %}<span class="tiny muted">{{ (f.size / 1048576)|round(1) }} MB</span>{% endif %}
+        </div>
+      {% elif f.embed %}
+        <div class="embed"><iframe src="{{ f.embed }}" loading="lazy" allowfullscreen title="{{ f.title }}"
+             allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+        <div class="media-actions">
+          <a class="btn small" href="{{ src }}" target="_blank" rel="noopener">Open in new tab ↗</a>
+          {% if f.required %}<button type="button" class="btn small primary" data-mark>✓ I have watched it</button>{% endif %}
+        </div>
+      {% else %}
+        <div class="media-actions"><a class="btn small primary" href="{{ src }}" target="_blank" rel="noopener" data-open>Open link ↗</a>
+          <span class="tiny muted ellipsis">{{ f.url }}</span></div>
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</div>
+{% endif %}
+{%- endmacro %}

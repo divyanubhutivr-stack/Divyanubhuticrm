@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Quiz result{% endblock %}
+{% block content %}
+<section class="train-hero {{ 'pass' if passed else 'fail' }}">
+  <div>
+    <h1>{% if passed %}🎉 You passed!{% else %}Almost there{% endif %}</h1>
+    <p>{% if passed %}Your leads are unlocked. Start from <b>My Day</b> and follow the SOP on every call.{% else %}You need {{ pass_percent }}% to pass. Read the explanations below, revise the modules and try again.{% endif %}</p>
+    {% if passed %}<a class="btn primary big" href="{{ url_for('home') }}">Go to My Day →</a>{% else %}<a class="btn primary" href="{{ url_for('training_quiz') }}">Try again</a> <a class="btn ghost light" href="{{ url_for('training') }}">Revise modules</a>{% endif %}
+  </div>
+  {{ ui.ring(percent, score ~ ' / ' ~ total, 130, 'var(--green)' if passed else 'var(--red)') }}
+</section>
+<section class="card">
+  <h2>Your answers</h2>
+  <ol class="answers">
+  {% for r in results %}
+    <li class="{{ 'ok' if r.ok else 'bad' }}">
+      <b>{{ r.q }}</b>
+      <div>{{ '✓' if r.ok else '✕' }} Your answer: {{ r.answer or '—' }}</div>
+      {% if not r.ok %}<div class="good">Correct: {{ r.correct }}</div>{% endif %}
+      <div class="small muted">{{ r.why }}</div>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Reports</h1><p class="muted">{{ start|nicedate }} – {{ end|nicedate }}</p></div>
+  <div class="head-actions">
+    <a class="btn" href="{{ url_for('export_calls', start=start, end=end) }}">{{ ui.icon('download', 16) }} Calls CSV</a>
+    <a class="btn" href="{{ url_for('export_leads') }}">{{ ui.icon('download', 16) }} Leads CSV</a>
+  </div>
+</div>
+
+<form class="filters" method="get">
+  <label class="inline">From <input type="date" name="start" value="{{ start }}"></label>
+  <label class="inline">To <input type="date" name="end" value="{{ end }}"></label>
+  <button class="btn">Show</button>
+  <a class="btn ghost" href="{{ url_for('reports', start=today, end=today) }}">Today</a>
+  <a class="btn ghost" href="{{ url_for('reports', start=week_ago, end=today) }}">Last 7 days</a>
+  <a class="btn ghost" href="{{ url_for('reports', start=month_start, end=today) }}">This month</a>
+</form>
+
+<div class="kpis">
+  {{ ui.kpi('Calls', k.calls, (k.talk|dur) ~ ' talk time', 'brand', None, 'phone') }}
+  {{ ui.kpi('New leads', k.new, 'added', '', None, 'plus') }}
+  {{ ui.kpi('Transfers', k.transfers, 'to Closing Team', 'plum', None, 'inbox') }}
+  {{ ui.kpi('Converted', k.wins, (k.booked|lakh) ~ ' booked', 'green', None, 'check') }}
+  {{ ui.kpi('Collected', k.collected|lakh, 'payments received', 'gold', None, 'rupee') }}
+</div>
+
+<div class="grid g-3-2">
+  <section class="card"><div class="card-head"><h2>Calls per day</h2></div>{{ ui.daybars(per_day) }}</section>
+  <section class="card"><div class="card-head"><h2>Call results</h2></div>
+    {% set colors = {'Connected':'#1F9D63','Call back later':'#5B8DEF','Busy':'#E7A319','No answer':'#F4C7A9','Switched off':'#B9AFC4','Not interested':'#D64545','Wrong number':'#7A6E85'} %}
+    {% set items = [] %}{% for r in results %}{% set _ = items.append((r.result, r.n, colors.get(r.result, '#ccc'))) %}{% endfor %}
+    {{ ui.donut(items, k.calls, 'calls', 130) }}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Team performance</h2></div>
+  <div class="table-wrap">
+  <table class="tbl">
+    <thead><tr><th>Member</th><th class="num">Calls</th><th class="num">People called</th><th class="num">Reached</th><th>Reach rate</th><th class="num">Not reached</th><th class="num">Closed</th><th>Talk time</th><th>Avg call</th><th class="num">Recordings</th><th class="num">Transfers</th><th class="num">Converted</th></tr></thead>
+    <tbody>
+    {% for r in per_member %}
+      <tr>
+        <td><span class="who">{{ ui.avatar(r.full_name, 'sm') }} {{ r.full_name }}</span><div class="tiny muted">{{ ROLES[r.role] }}</div></td>
+        <td class="num"><b>{{ r.calls }}</b></td>
+        <td class="num">{{ r.people }}</td>
+        <td class="num">{{ r.reached }}</td>
+        <td style="min-width:110px">{{ ui.bar(pct(r.reached, r.calls), 'green') }}<span class="tiny">{{ pct(r.reached, r.calls) }}%</span></td>
+        <td class="num">{{ r.missed }}</td>
+        <td class="num">{{ r.dropped }}</td>
+        <td>{{ r.talk|dur }}</td>
+        <td>{{ (r.talk // r.reached if r.reached else 0)|dur }}</td>
+        <td class="num">{{ r.recs }}</td>
+        <td class="num">{{ r.transfers }}</td>
+        <td class="num">{{ r.wins }}</td>
+      </tr>
+    {% else %}<tr><td colspan="12" class="empty">No team members yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

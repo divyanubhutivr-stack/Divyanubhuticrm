@@ -1,0 +1,25 @@
+{% macro station_fields(s=None) %}
+<div class="grid g-2">
+  <label>Station code<input name="code" required maxlength="20" value="{{ s.code if s else '' }}" placeholder="e.g. MH-PUN-01" autocapitalize="characters"></label>
+  <label>Station name<input name="name" required maxlength="120" value="{{ s.name if s else '' }}" placeholder="e.g. Phoenix Mall Pune"></label>
+  <label>Type
+    <select name="channel" required data-share-default>{% for k, v in CHANNELS.items() %}<option value="{{ k }}" data-share="{{ DEFAULT_SHARE[k] }}" {{ 'selected' if s and s.channel == k }}>{{ v }}</option>{% endfor %}</select>
+  </label>
+  <label>Divya Anubhuti share %<input name="share_pct" type="number" min="0" max="100" step="0.5" value="{{ s.share_pct if s else DEFAULT_SHARE['franchise'] }}"><span class="hint">Added to dues from every day's sales. Direct centres: 100%.</span></label>
+  <label>State
+    <select name="state" required><option value="">Choose…</option>{% for st in STATES %}<option {{ 'selected' if s and s.state == st }}>{{ st }}</option>{% endfor %}</select>
+  </label>
+  <label>City<input name="city" maxlength="80" value="{{ s.city if s and s.city else '' }}"></label>
+  <label>Region
+    <select name="region"><option value="">Automatic from state</option>{% for r in REGIONS %}<option {{ 'selected' if s and s.region == r }}>{{ r }}</option>{% endfor %}</select>
+  </label>
+  <label>Franchise owner / operator
+    <select name="owner_id"><option value="">— None (direct / B2B run by Divya Anubhuti) —</option>{% for u in owners %}<option value="{{ u.id }}" {{ 'selected' if s and s.owner_id == u.id }}>{{ u.full_name }}</option>{% endfor %}</select>
+  </label>
+  <label>Opens at<input name="open_time" type="time" value="{{ s.open_time if s else '10:00' }}"></label>
+  <label>Closes at<input name="close_time" type="time" value="{{ s.close_time if s else '21:00' }}"></label>
+  <label>Started on<input name="opened_on" type="date" value="{{ s.opened_on if s and s.opened_on else '' }}"></label>
+  <label>Address<input name="address" maxlength="300" value="{{ s.address if s and s.address else '' }}"></label>
+</div>
+<label>Notes<textarea name="notes" rows="2">{{ s.notes if s and s.notes else '' }}</textarea></label>
+{% endmacro %}

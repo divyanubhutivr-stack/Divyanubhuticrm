@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Transfers{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Transfers to the Closing Team</h1>
+  <p class="muted">Qualified leads sent by the First Impression team. Pick a closer for each one.</p></div>
+</div>
+
+<div class="closer-strip">
+  {% for u in closers %}
+    <div class="closer">{{ ui.avatar(u.full_name) }}<span><b>{{ u.full_name }}</b><small>{{ u.load }} active · {{ u.wins }} converted</small></span></div>
+  {% else %}
+    <div class="flash error">No Closing Team members yet. <a href="{{ url_for('team') }}">Add one on the Team page →</a></div>
+  {% endfor %}
+</div>
+
+{% for c in rows %}
+<section class="card transfer-card t-border-{{ (c.temperature or 'none')|slug }}">
+  <div class="tc-main">
+    <a class="who" href="{{ url_for('lead_detail', lead_id=c.id) }}">{{ ui.avatar(c.name) }}<span><b>{{ c.name }}</b><br><span class="small muted">{{ c.phone }} · {{ c.city or '—' }}</span></span></a>
+    <div class="lh-chips">{{ ui.temp_chip(c.temperature) }}{% if c.budget %}<span class="chip">💵 {{ c.budget }}</span>{% endif %}{% if c.location_type %}<span class="chip">🛕 {{ c.location_type }}</span>{% endif %} {{ ui.calls_badge(c) }}</div>
+    <div>{{ ui.flags(c) }}</div>
+    {% if c.transfer_note %}<p class="handover-mini">🤝 “{{ c.transfer_note }}”</p>{% endif %}
+    <p class="tiny muted">Sent by {{ c.s1_name or '—' }} · {{ c.transferred_at|nicedt }}{% if c.next_action_at %} · agreed next step: {{ c.next_action_type }} {{ c.next_action_at|nicedt }}{% endif %}</p>
+  </div>
+  <form method="post" class="tc-assign">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="lead_id" value="{{ c.id }}">
+    <select name="user_id" required>
+      <option value="">Choose closer…</option>
+      {% for u in closers %}<option value="{{ u.id }}" {{ 'selected' if loop.first }}>{{ u.full_name }} ({{ u.load }} active)</option>{% endfor %}
+    </select>
+    <button class="btn primary">Assign</button>
+  </form>
+</section>
+{% else %}
+<p class="empty card">✅ No transfers waiting. New ones appear here as soon as a caller transfers a lead.</p>
+{% endfor %}
+{% endblock %}

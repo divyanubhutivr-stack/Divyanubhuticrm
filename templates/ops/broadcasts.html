@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_ops.html" as o with context %}
+{% block title %}Announcements{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Communication</span><h1>{{ 'Broadcasts' if compose else 'Announcements' }}</h1>
+  <p class="muted">{% if compose %}Send payment reminders, SOP compliance notices, launches and content updates to franchise owners and staff.{% else %}Messages from Divya Anubhuti. Press “Got it” once you've read each one.{% endif %}</p></div>
+</div>
+<div class="grid {{ 'g-team' if compose }}">
+  <div>
+    <section class="card">
+      <div class="card-head"><h2>📥 {{ 'Received' if compose else 'Messages' }}</h2></div>
+      {% for b in items %}{{ o.broadcast(b) }}{% else %}<p class="muted small">No announcements yet.</p>{% endfor %}
+    </section>
+    {% if sent %}
+    <section class="card flush">
+      <div class="card-head pad-head"><h2>📤 Sent</h2></div>
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>Message</th><th>To</th><th class="num">Read by</th><th>Sent</th></tr></thead>
+        <tbody>{% for x in sent %}{% set b = x.b %}
+          <tr><td><b>{{ b.title }}</b><div class="tiny muted">{{ BROADCAST_KINDS[b.kind] }}</div></td>
+            <td class="small">{{ {'all': 'Pan-India', 'state': b.scope_value, 'region': (b.scope_value or '') ~ ' region', 'station': 'One station'}[b.scope] }} · {{ {'all': 'owners & staff', 'franchise': 'owners', 'staff': 'staff'}[b.audience] }}</td>
+            <td class="num">{{ b.reads }} / {{ x.recipients }}</td>
+            <td class="small">{{ b.created_at|nicedt }}<div class="tiny muted">{{ b.sender }}</div></td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+    </section>
+    {% endif %}
+  </div>
+  {% if compose %}
+  <section class="card sticky" id="compose">
+    <h2>📢 New broadcast</h2>
+    <form method="post" class="stack">{{ o.csrf() }}
+      <span class="field-label">Kind</span>
+      <div class="pill-choice">{% for k, v in BROADCAST_KINDS.items() %}<label><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if loop.first }}><span>{{ v }}</span></label>{% endfor %}</div>
+      <label>Title<input name="title" required maxlength="150"></label>
+      <label>Message<textarea name="body" rows="5" required maxlength="4000"></textarea></label>
+      <span class="field-label">Send to</span>
+      <div class="scope-pick">
+        {% if ops_level(me) >= 4 %}
+        <label class="inline"><input type="radio" name="scope" value="all" checked> Pan-India</label>
+        <label class="inline"><input type="radio" name="scope" value="region"> Region <select name="scope_value_region" aria-label="Region">{% for r in REGIONS %}<option>{{ r }}</option>{% endfor %}</select></label>
+        {% endif %}
+        <label class="inline"><input type="radio" name="scope" value="state" {{ 'checked' if ops_level(me) < 4 }}> State <select name="scope_value_state" aria-label="State">{% for st in (STATES if ops_level(me) >= 4 else zone) %}<option>{{ st }}</option>{% endfor %}</select></label>
+        <label class="inline"><input type="radio" name="scope" value="station"> One station <select name="scope_value_station" aria-label="Station">{% for s in stations %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
+      </div>
+      <label>Who<select name="audience"><option value="all">Franchise owners and staff</option><option value="franchise">Franchise owners only</option><option value="staff">Staff only</option></select></label>
+      <button class="btn primary wide">Send broadcast</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "ops/_opp.html" as op with context %}
+{% block title %}Meeting · {{ m.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="small" href="{{ url_for('ops.opportunity', oid=m.opp_id) }}#meetings">← {{ m.title }}</a>
+  <span class="eyebrow">{{ OPP_ICONS.get(m.kind) }} Meeting</span>
+  <h1>{{ 'How did the meeting go?' if m.status == 'planned' else 'Edit meeting' }}</h1>
+  <p class="muted">{{ m.meet_at|nicedt }}{% if m.with_whom %} · with {{ m.with_whom }}{% endif %}{% if m.organisation %} · {{ m.organisation }}{% endif %}</p></div>
+</div>
+<section class="card form-card">
+  {{ op.meet_form(url_for('ops.opp_meeting', mid=m.id), m, MEET_MODES, MEET_STATUS, OUTCOMES, 'Save') }}
+</section>
+{% endblock %}
