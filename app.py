@@ -3968,6 +3968,8 @@ opportunities.register(__import__("sys").modules[__name__])
 # Guided tours (arrows + notes on every screen for new logins) - see tours.py
 import tours  # noqa: E402
 tours.register(__import__("sys").modules[__name__])
+import india_map  # noqa: E402
+india_map.register(app)
 
 
 if __name__ == "__main__":

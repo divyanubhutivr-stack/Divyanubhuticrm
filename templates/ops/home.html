@@ -146,11 +146,27 @@
 
 {% if by_state %}
 <section class="card flush" data-tour="by-state">
-  <div class="card-head pad-head"><h2>🗺 By state — this month</h2><a class="small" href="{{ url_for('ops.reports') }}">Full report</a></div>
+  <div class="card-head pad-head"><h2>🗺 Stations across India — this month</h2><a class="small" href="{{ url_for('ops.reports') }}">Full report</a></div>
+  <div class="state-map-wrap">
+  <div class="state-map">
+    <svg viewBox="0 0 {{ INDIA_W }} {{ INDIA_H }}" class="india-svg" role="img" aria-label="Map of stations by state">
+      <path d="{{ INDIA_DOTS }}" class="india-dots"/>
+      {% for p in state_pins_for(by_state) %}{% set pct = (p.open / p.total) if p.total else 0 %}
+      <a href="{{ url_for('ops.station_list', state=p.state) }}" class="st-pin {{ 'all-open' if pct >= 0.99 else ('some-open' if pct > 0 else 'none-open') }}">
+        <title>{{ p.state }}: {{ p.total }} station{{ 's' if p.total != 1 }}, {{ p.open }} open now</title>
+        <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ p.r + 5 }}" class="st-halo"/>
+        <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ p.r }}" class="st-bubble"/>
+        <text x="{{ p.x }}" y="{{ p.y + 4 }}" class="st-num">{{ p.total }}</text>
+      </a>
+      {% endfor %}
+    </svg>
+    <div class="map-key"><span><i class="k-all"></i>All open</span><span><i class="k-some"></i>Some open</span><span><i class="k-none"></i>None open now</span><span class="muted">Bubble size = stations</span></div>
+  </div>
   <div class="table-wrap"><table class="tbl">
     <thead><tr><th>State</th><th>Region</th><th class="num">Stations</th><th class="num">Open now</th><th class="num">Gross sales</th><th class="num">DA share</th><th class="num">Dues</th></tr></thead>
     <tbody>{% for r in by_state %}<tr><td><a href="{{ url_for('ops.station_list', state=r.state) }}">{{ r.state }}</a></td><td>{{ r.region }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.open }}</td><td class="num">{{ o.rs(r.gross) }}</td><td class="num">{{ o.rs(r.share) }}</td><td class="num">{{ o.rs(r.dues) }}</td></tr>{% endfor %}</tbody>
   </table></div>
+  </div>
 </section>
 {% endif %}
 {% endif %}

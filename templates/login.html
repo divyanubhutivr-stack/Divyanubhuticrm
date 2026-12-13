@@ -6,14 +6,44 @@
 <div class="login-split">
   <section class="login-hero">
     <div class="mandala"></div>
-    {{ ui.logo(64) }}
+    <div class="hero-top">
+      {{ ui.logo(54) }}
+      <span class="hero-brand"><b>Divyanubhuti</b><small>VR darshan of India's heritage</small></span>
+    </div>
     <h1>Visualizing the Unseen.<br><span>Experiencing the Unknown.</span></h1>
-    <p>Divyanubhuti workspace: operations, business development and admin, each with its own login.</p>
-    <ul class="hero-points">
-      <li>📍 Operations: stations, staff, billing, devices</li>
-      <li>📞 Business development: calls, closing, field meetings</li>
-      <li>🛡️ Admin: everything, logins and settings</li>
-    </ul>
+    <p class="hero-lead">One secure workspace for the whole company: every station, every lead and every rupee, from Kedarnath to Madurai.</p>
+
+    <div class="hero-row">
+    <div class="hero-map" aria-hidden="true">
+      <svg viewBox="0 0 {{ INDIA_W }} {{ INDIA_H }}" class="india-svg" role="img">
+        <defs><radialGradient id="pinGlow"><stop offset="0" stop-color="#FFB27A" stop-opacity=".9"/><stop offset="1" stop-color="#FFB27A" stop-opacity="0"/></radialGradient></defs>
+        <path d="{{ INDIA_DOTS }}" class="india-dots"/>
+        {% for p in heritage_pins() %}
+        <g class="pin" style="--d: {{ loop.index0 * 0.35 }}s">
+          <circle cx="{{ p.x }}" cy="{{ p.y }}" r="14" fill="url(#pinGlow)" class="pin-glow"/>
+          <circle cx="{{ p.x }}" cy="{{ p.y }}" r="4.2" class="pin-dot"/>
+          <text x="{{ p.x - 8 if p.left else p.x + 8 }}" y="{{ p.y + 3.5 }}" class="pin-label" text-anchor="{{ 'end' if p.left else 'start' }}">{{ p.name }}</text>
+        </g>
+        {% endfor %}
+      </svg>
+      <div class="map-legend"><span class="lg-dot"></span> Sacred sites brought to life in VR</div>
+    </div>
+
+    <div class="hero-stats">
+      <div><b>3</b><span>teams, each with its own login</span></div>
+      <div><b>5</b><span>access levels in Operations</span></div>
+      <div><b>20%</b><span>revenue share billed automatically</span></div>
+      <div><b>24×7</b><span>alerts, backups &amp; audit log</span></div>
+    </div>
+    </div>
+
+    <ol class="hero-flow" aria-label="How a franchise lead becomes a live centre">
+      <li><i>📞</i><span>First call</span></li>
+      <li><i>🤝</i><span>Closing</span></li>
+      <li><i>📍</i><span>Field visit</span></li>
+      <li><i>✍️</i><span>Agreement</span></li>
+      <li><i>🪔</i><span>Centre live</span></li>
+    </ol>
   </section>
   <section class="login-box">
     {% if not team %}
@@ -64,6 +94,12 @@
     {% if demo %}</details>{% endif %}
     <p class="muted small center">Forgot your password? Ask your admin to reset it.</p>
     {% endif %}
+    <ul class="trust-row">
+      <li>🔒 Private logins per team</li>
+      <li>🧾 Every action logged</li>
+      <li>💾 Automatic backups</li>
+      <li>📱 Works on any phone</li>
+    </ul>
   </section>
 </div>
 {% endblock %}
