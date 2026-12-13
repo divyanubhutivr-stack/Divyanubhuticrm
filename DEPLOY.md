@@ -15,9 +15,25 @@ This guide takes the CRM from your laptop to a real web address that the whole t
 
 **Recommendation:** start on **PythonAnywhere (paid "Hacker" plan or higher)**, or use a **small VPS (2 GB RAM, 40 GB disk or more)** once you have many stations and call recordings.
 Use a paid plan for live use. The free plan sleeps unless you renew it every month, has only 512 MB of storage, and can't use your own domain.
-Stay away from hosts with a *temporary disk* (for example Render's or Heroku's free tiers): the database and uploads are wiped on every restart.
+Stay away from hosts with a *temporary disk* (for example Render's or Heroku's **free** tiers; Render's paid plan with a disk, below, is fine): the database and uploads are wiped on every restart.
 
 The CRM stores **KYC documents (Aadhaar, agreements)**. Choose a reputable host, keep the server's login private, and ask staff to upload **masked Aadhaar** (only the last 4 digits visible); the upload screen says so.
+
+---
+
+## Quickest: Render.com from GitHub (no domain needed)
+
+The repository already contains `render.yaml`, which sets everything up: the app, HTTPS, a **5 GB permanent disk** for the database and uploads, and a health check. Cost: Render's *Starter* plan plus the disk (about US$8 a month). **Don't use the free plan**: it has no permanent disk, so every restart would wipe the database.
+
+1. Create an account at **render.com** and sign in with GitHub. Allow Render to read the `Divyanubhuticrm` repository.
+2. In Render: **New → Blueprint** → choose the repository → **Apply**. Render reads `render.yaml` and builds the CRM (about 3 minutes).
+3. When it shows **Live**, open the web address Render gives you (for example `https://divyanubhuti-crm.onrender.com`).
+4. **Create the Super Admin.** The first visit asks for a one-time *setup code*. In Render, open the service → **Logs** and find the line `No Admin yet ... setup code: XXXX-XXXX-XXXX`. Enter that code, choose the Super Admin login ID and a strong password. (The code works only once.)
+5. Log in as **Super Admin** and create the other logins: area admins, callers, central team, supervisors and franchise owners. Then work through the *Launch checklist* below.
+
+Every push to the `main` branch on GitHub redeploys automatically; the data on the disk stays. To use your own domain later: Render → service → **Settings → Custom Domains**, then add the DNS record Render shows you.
+
+> Backups: the CRM backs itself up to the disk every 24 hours. Also download a backup now and then (**Super Admin → Backups → Download**) so a copy exists away from the server.
 
 ---
 

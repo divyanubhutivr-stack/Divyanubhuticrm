@@ -1,0 +1,31 @@
+# Render.com blueprint: New -> Blueprint -> pick this GitHub repo. See DEPLOY.md, "Option A: Render".
+services:
+  - type: web
+    name: divyanubhuti-crm
+    runtime: python
+    region: singapore            # closest Render region to India
+    plan: starter                # a persistent disk needs a paid plan; the free plan would lose all data
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -c gunicorn.conf.py --bind 0.0.0.0:$PORT wsgi:app
+    healthCheckPath: /healthz
+    autoDeploy: true
+    disk:
+      name: crm-data
+      mountPath: /var/data       # database, uploads, recordings, backups
+      sizeGB: 5
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: CRM_DATA_DIR
+        value: /var/data
+      - key: CRM_HTTPS
+        value: "1"
+      - key: CRM_PROXY_COUNT
+        value: "1"
+      - key: CRM_SQLITE_WAL
+        value: "1"
+      - key: WEB_WORKERS
+        value: "2"
+      - key: CRM_SECRET_KEY
+        generateValue: true
