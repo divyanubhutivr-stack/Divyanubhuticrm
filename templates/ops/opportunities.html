@@ -34,14 +34,14 @@
 
 <form method="get" class="filters">
   {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
-  <input name="q" value="{{ q }}" placeholder="Search title, client, contact, city, tender no.">
-  <select name="stage" data-autosubmit>
+  <input name="q" value="{{ q }}" placeholder="Search title, client, contact, city, tender no." aria-label="Search title, client, contact, city, tender no">
+  <select name="stage" data-autosubmit aria-label="Filter by stage">
     <option value="open" {{ 'selected' if stage == 'open' }}>All open</option>
     {% for s, label in OPP_STAGES.items() %}<option value="{{ s }}" {{ 'selected' if stage == s }}>{{ label }}</option>{% endfor %}
     <option value="all" {{ 'selected' if stage == 'all' }}>Everything</option>
   </select>
-  <select name="owner" data-autosubmit><option value="">Anyone</option>{% for w in owners %}<option value="{{ w.id }}" {{ 'selected' if owner == w.id }}>{{ w.full_name }}</option>{% endfor %}</select>
-  <select name="sort" data-autosubmit>
+  <select name="owner" data-autosubmit aria-label="Filter by owner"><option value="">Anyone</option>{% for w in owners %}<option value="{{ w.id }}" {{ 'selected' if owner == w.id }}>{{ w.full_name }}</option>{% endfor %}</select>
+  <select name="sort" data-autosubmit aria-label="Sort by">
     <option value="">Recently updated</option>
     <option value="deadline" {{ 'selected' if sort == 'deadline' }}>Deadline first</option>
     <option value="next" {{ 'selected' if sort == 'next' }}>Next step first</option>

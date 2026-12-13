@@ -5,7 +5,7 @@
 <div class="page-head">
   <div><span class="eyebrow">Business development</span><h1>Team activity</h1>
   <p class="muted">What Category 1, 2 and 3 are doing{{ ' (view only)' if me.role == 'stage2' }}.</p></div>
-  <form method="get" class="row-actions"><input type="date" name="day" value="{{ day }}" data-autosubmit></form>
+  <form method="get" class="row-actions"><input type="date" name="day" value="{{ day }}" data-autosubmit aria-label="Day"></form>
 </div>
 {% set cats = [('stage1', 'Category 1 · First Impression', 'c1'), ('stage2', 'Category 2 · Closing Team', 'c2'), ('stage3', 'Category 3 · Field meetings', 'c3')] %}
 <div class="grid g-2">

@@ -8,7 +8,7 @@
   <h1>{% if team_view %}Field meetings{% else %}Namaste {{ me.full_name.split(' ')[0] }} 🙏{% endif %}</h1>
   <p class="muted">{% if team_view %}In-person meetings and site visits booked for the field team.{% else %}Your in-person meetings and site visits. After each one, record what happened — it goes straight to the closer.{% endif %}</p></div>
   {% if team_view %}
-  <form method="get"><select name="who" data-autosubmit><option value="">Whole field team</option>{% for t in team %}<option value="{{ t.id }}" {{ 'selected' if who == t.id }}>{{ t.full_name }} ({{ t.upcoming }} upcoming)</option>{% endfor %}</select></form>
+  <form method="get"><select name="who" data-autosubmit aria-label="Filter by person"><option value="">Whole field team</option>{% for t in team %}<option value="{{ t.id }}" {{ 'selected' if who == t.id }}>{{ t.full_name }} ({{ t.upcoming }} upcoming)</option>{% endfor %}</select></form>
   {% endif %}
 </div>
 <details class="card how-to" data-tour="fm-how" {{ 'open' if not (todays or pending or upcoming or done) }}>

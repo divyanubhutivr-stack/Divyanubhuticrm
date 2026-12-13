@@ -14,7 +14,7 @@
 
   <label>Title<input name="title" required maxlength="160" value="{{ o.title or '' }}" placeholder="e.g. Science City planetarium dome – Ahmedabad"></label>
 
-  <h3 class="form-sec">Client &amp; contact</h3>
+  <h2 class="h3" class="form-sec">Client &amp; contact</h2>
   <div class="row2">
     <label>Organisation / client<input name="organisation" maxlength="160" value="{{ o.organisation or '' }}" placeholder="e.g. Gujarat Council of Science City"></label>
     <label>Contact person<input name="contact_name" maxlength="120" value="{{ o.contact_name or '' }}"></label>
@@ -30,7 +30,7 @@
   </div>
   <datalist id="opp-states">{% for s in ['Andhra Pradesh','Assam','Bihar','Chhattisgarh','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu & Kashmir','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Odisha','Punjab','Rajasthan','Tamil Nadu','Telangana','Uttar Pradesh','Uttarakhand','West Bengal'] %}<option value="{{ s }}">{% endfor %}</datalist>
 
-  <h3 class="form-sec">Deal</h3>
+  <h2 class="h3" class="form-sec">Deal</h2>
   <div class="row3">
     <label>Estimated value (₹)<input name="value" inputmode="decimal" value="{{ (o.value|int) if o.value else '' }}" placeholder="e.g. 4500000"></label>
     <label>Deadline <span class="hint">tender submission / client date</span><input type="date" name="deadline" value="{{ o.deadline or '' }}"></label>
@@ -43,7 +43,7 @@
   </div>
   <label class="inline"><input type="checkbox" name="priority" value="high" {{ 'checked' if o.priority == 'high' }}> 🔥 High priority</label>
 
-  <h3 class="form-sec">Requirement</h3>
+  <h2 class="h3" class="form-sec">Requirement</h2>
   <label>Size / specs <span class="hint">dome diameter &amp; seats, room size, projectors, content, timeline…</span>
     <textarea name="specs" rows="2" maxlength="1000">{{ o.specs or '' }}</textarea></label>
   <label>Details / scope<textarea name="description" rows="5" maxlength="5000" placeholder="What the client wants, eligibility conditions, documents needed, budget notes…">{{ o.description or '' }}</textarea></label>

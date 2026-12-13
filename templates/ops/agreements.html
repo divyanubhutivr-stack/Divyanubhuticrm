@@ -65,9 +65,9 @@
 <section class="card flush" data-tour="repo">
   <div class="card-head pad-head"><h2>🗄 Agreement repository</h2>
     <form method="get" class="filters">
-      <select name="state" data-autosubmit><option value="">Pan-India</option>{% for st in STATES %}<option {{ 'selected' if f_state == st }}>{{ st }}</option>{% endfor %}</select>
-      <select name="type" data-autosubmit><option value="">All documents</option>{% for k, v in DOC_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if f_type == k }}>{{ v }}</option>{% endfor %}</select>
-      <select name="status" data-autosubmit><option value="">Any status</option><option value="uploaded" {{ 'selected' if f_status == 'uploaded' }}>To verify</option><option value="verified" {{ 'selected' if f_status == 'verified' }}>Verified</option><option value="rejected" {{ 'selected' if f_status == 'rejected' }}>Rejected</option></select>
+      <select name="state" data-autosubmit aria-label="Filter by state"><option value="">Pan-India</option>{% for st in STATES %}<option {{ 'selected' if f_state == st }}>{{ st }}</option>{% endfor %}</select>
+      <select name="type" data-autosubmit aria-label="Filter by document type"><option value="">All documents</option>{% for k, v in DOC_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if f_type == k }}>{{ v }}</option>{% endfor %}</select>
+      <select name="status" data-autosubmit aria-label="Filter by status"><option value="">Any status</option><option value="uploaded" {{ 'selected' if f_status == 'uploaded' }}>To verify</option><option value="verified" {{ 'selected' if f_status == 'verified' }}>Verified</option><option value="rejected" {{ 'selected' if f_status == 'rejected' }}>Rejected</option></select>
     </form>
   </div>
   {% if repo %}

@@ -21,6 +21,7 @@
 </head>
 {% set tour = tour_state() if me else None %}
 <body class="{% if me %}has-nav{% endif %} {% block bodyclass %}{% endblock %}"{% if tour %} data-tour-key="{{ tour.key }}" data-tour-auto="{{ '1' if tour.auto else '0' }}"{% endif %}>
+<a class="skip-link" href="#main">Skip to main content</a>
 {% if me %}
 {% set ep = request.endpoint or '' %}
 {% set locked = needs_training(me) %}
@@ -42,7 +43,7 @@
     <a href="{{ url_for('admin_hub') }}" class="{{ 'on' if ws == 'admin' }}">🛡️<span>Super Admin</span></a>
   </div>
   {% endif %}
-  <nav class="side-nav">
+  <nav class="side-nav" aria-label="Main menu">
     {% if me.role == 'admin' and ws == 'admin' %}
       <span class="nav-label">Admin</span>
       <a href="{{ url_for('admin_hub') }}" class="{{ 'on' if ep == 'admin_hub' }}">{{ ui.icon('home') }} Admin home</a>
@@ -153,7 +154,7 @@
   {% if not locked and me.role != 'stage3' and not opsrole %}
   <form class="search" action="{{ url_for('leads') }}" method="get">
     {{ ui.icon('search', 16) }}
-    <input name="q" placeholder="Search name, phone, city…" value="{{ request.args.get('q','') if ep == 'leads' else '' }}">
+    <input name="q" placeholder="Search name, phone, city…" value="{{ request.args.get('q','') if ep == 'leads' else '' }}" aria-label="Search name, phone, city">
     {% if me.role == 'stage2' %}<input type="hidden" name="view" value="overview">{% elif me.role == 'stage1' %}<input type="hidden" name="view" value="active">{% endif %}
   </form>
   {% else %}<span class="grow"></span>{% endif %}
@@ -175,19 +176,19 @@
 </header>
 {% endif %}
 
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
   {% if DEMO_MODE and me %}
   <div class="demo-bar">🧪 <b>Demo mode</b> · you are <b>{{ ROLES.get(me.role) or ROLE_LABELS.get(me.role) }}</b>
     <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small">⇄ Switch role</button></form></div>
   {% endif %}
   {% with msgs = get_flashed_messages(with_categories=true) %}
-    {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% for cat, m in msgs %}<div class="flash {{ cat }}" role="{{ 'alert' if cat == 'error' else 'status' }}">{{ m }}</div>{% endfor %}
   {% endwith %}
   {% block content %}{% endblock %}
 </main>
 
 {% if me and not needs_training(me) %}
-<nav class="bottom-nav">
+<nav class="bottom-nav" aria-label="Quick menu">
   {% if request.endpoint == 'ops.locked' %}
   {# documents still missing: every other screen leads back here, so only the menu (guides, log out) #}
   {% elif me.role == 'admin' %}

@@ -8,7 +8,7 @@
     <p class="muted">{% if me.role == 'stage1' %}Your leads from first call to conversion — see what happened after you transferred them.{% else %}Every open lead by stage. Open a card for its full history.{% endif %}</p>
   </div>
   {% if me.role != 'stage1' %}
-  <form method="get"><select name="who" data-autosubmit>
+  <form method="get"><select name="who" data-autosubmit aria-label="Filter by person">
     <option value="">Whole team</option>
     {% for u in all_team %}<option value="{{ u.id }}" {{ 'selected' if who == u.id|string }}>{{ u.full_name }}</option>{% endfor %}
   </select></form>

@@ -59,7 +59,7 @@
   </ol>
   <form method="post" class="add-sec">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
-    <input name="title" maxlength="120" placeholder="New section title, e.g. “Handling WhatsApp leads”" required>
+    <input name="title" maxlength="120" placeholder="New section title, e.g. “Handling WhatsApp leads”" required aria-label="Title">
     <label class="check small"><input type="checkbox" name="in_training" checked> Part of training</label>
     <button class="btn primary">＋ Add section</button>
   </form>

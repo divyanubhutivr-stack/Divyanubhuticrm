@@ -11,7 +11,7 @@
       <details class="fr-edit"><summary class="tiny">Rename / note</summary>
         <form method="post" action="{{ url_for('sop_file_edit', fid=f.id) }}" class="inline-form">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="save">
-          <input name="title" value="{{ f.title }}" maxlength="150" required>
+          <input name="title" value="{{ f.title }}" maxlength="150" required aria-label="Title">
           <input name="note" value="{{ f.note or '' }}" maxlength="500" placeholder="Short note (optional)">
           <button class="btn small">Save</button>
         </form>

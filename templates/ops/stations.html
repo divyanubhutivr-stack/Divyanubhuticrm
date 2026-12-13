@@ -8,9 +8,9 @@
   <div><span class="eyebrow">Operations</span><h1>Stations</h1>
   <p class="muted">{{ rows|length }} station{{ '' if rows|length == 1 else 's' }} · franchise, direct centres and B2B.</p></div>
   <form method="get" class="filters">
-    <select name="state" data-autosubmit><option value="">All states</option>{% for st in STATES %}<option {{ 'selected' if f_state == st }}>{{ st }}</option>{% endfor %}</select>
-    <select name="region" data-autosubmit><option value="">All regions</option>{% for r in REGIONS %}<option {{ 'selected' if f_region == r }}>{{ r }}</option>{% endfor %}</select>
-    <select name="channel" data-autosubmit><option value="">All types</option>{% for k, v in CHANNELS.items() %}<option value="{{ k }}" {{ 'selected' if f_channel == k }}>{{ v }}</option>{% endfor %}</select>
+    <select name="state" data-autosubmit aria-label="Filter by state"><option value="">All states</option>{% for st in STATES %}<option {{ 'selected' if f_state == st }}>{{ st }}</option>{% endfor %}</select>
+    <select name="region" data-autosubmit aria-label="Filter by region"><option value="">All regions</option>{% for r in REGIONS %}<option {{ 'selected' if f_region == r }}>{{ r }}</option>{% endfor %}</select>
+    <select name="channel" data-autosubmit aria-label="Filter by channel"><option value="">All types</option>{% for k, v in CHANNELS.items() %}<option value="{{ k }}" {{ 'selected' if f_channel == k }}>{{ v }}</option>{% endfor %}</select>
   </form>
 </div>
 <section class="card flush">

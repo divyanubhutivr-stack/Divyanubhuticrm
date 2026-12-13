@@ -18,8 +18,8 @@
   {{ ui.kpi('Blocked right now', stats.locked_now, 'login IDs', 'red' if stats.locked_now else '', None, 'clock') }}
 </div>
 <form class="card filters" method="get">
-  <select name="action" data-autosubmit><option value="">All events</option>{% for k, v in labels.items() %}<option value="{{ k }}" {{ 'selected' if action == k }}>{{ v }}</option>{% endfor %}</select>
-  <input name="who" value="{{ who }}" placeholder="Login ID or text…">
+  <select name="action" data-autosubmit aria-label="Filter by action"><option value="">All events</option>{% for k, v in labels.items() %}<option value="{{ k }}" {{ 'selected' if action == k }}>{{ v }}</option>{% endfor %}</select>
+  <input name="who" value="{{ who }}" placeholder="Login ID or text…" aria-label="Filter by person">
   <button class="btn">Filter</button>
 </form>
 <section class="card table-wrap flush">

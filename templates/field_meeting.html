@@ -4,7 +4,7 @@
 {% block content %}
 <a class="back" href="{{ url_for('field_home') if me.role == 'stage3' else url_for('lead_detail', lead_id=c.id) }}">← {{ 'My meetings' if me.role == 'stage3' else c.name }}</a>
 <section class="lead-hero">
-  <div class="lh-main">
+  <div class="lh-main lh-stack">
     <span class="eyebrow">{{ m.kind }} · {{ m.scheduled_at|nicedt }}</span>
     <h1>{{ c.name }}</h1>
     <p class="muted">{% if c.city %}{{ c.city }}{% if c.state %}, {{ c.state }}{% endif %} · {% endif %}booked by {{ m.booked_by or '—' }} for {{ m.field_name }}</p>
@@ -18,7 +18,7 @@
 
 <div class="grid g-detail">
   <div>
-    {% if m.brief %}<section class="card"><h3>Brief from the closer</h3><p class="pre">{{ m.brief }}</p></section>{% endif %}
+    {% if m.brief %}<section class="card"><h2 class="h3">Brief from the closer</h2><p class="pre">{{ m.brief }}</p></section>{% endif %}
 
     {% if can_record %}
     {% if mine %}
@@ -65,7 +65,7 @@
   </div>
   <aside>
     <section class="card">
-      <h3>Lead</h3>
+      <h2 class="h3">Lead</h2>
       <dl class="kv">
         <dt>Interest</dt><dd>{{ c.temperature or '—' }}</dd>
         <dt>Budget</dt><dd>{{ c.budget or '—' }}</dd>
@@ -75,11 +75,11 @@
       </dl>
     </section>
     {% if last_calls %}
-    <section class="card"><h3>Last call notes</h3>
+    <section class="card"><h2 class="h3">Last call notes</h2>
       {% for x in last_calls %}<p class="small"><b>{{ x.created_at|nicedt }}</b> — {{ x.summary }}</p>{% endfor %}
     </section>{% endif %}
     {% if history %}
-    <section class="card"><h3>History</h3>
+    <section class="card"><h2 class="h3">History</h2>
       <ul class="tiny plain-list">{% for h in history %}<li><b>{{ h.created_at|nicedt }}</b> {{ h.text }}</li>{% endfor %}</ul>
     </section>{% endif %}
   </aside>

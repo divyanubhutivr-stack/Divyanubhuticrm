@@ -27,7 +27,7 @@
   <form method="post" class="tc-assign">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="lead_id" value="{{ c.id }}">
-    <select name="user_id" required>
+    <select name="user_id" required aria-label="Assign to">
       <option value="">Choose closer…</option>
       {% for u in closers %}<option value="{{ u.id }}" {{ 'selected' if loop.first }}>{{ u.full_name }} ({{ u.load }} active)</option>{% endfor %}
     </select>

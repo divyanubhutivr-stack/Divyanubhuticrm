@@ -130,7 +130,7 @@
     {% for p in staff if p.active %}
       {% set a = att.get(p.id) %}
       <div class="att-row">
-        <a href="{{ url_for('ops.person', uid=p.id) }}"><b>{{ p.full_name }}</b></a>
+        {% if ops_level(me) >= 2 or p.id == me.id %}<a href="{{ url_for('ops.person', uid=p.id) }}"><b>{{ p.full_name }}</b></a>{% else %}<b>{{ p.full_name }}</b>{% endif %}
         <span class="tiny muted">{% if a and a.check_in %}in {{ a.check_in[11:16] }}{% if a.check_out %} · out {{ a.check_out[11:16] }}{% endif %}{% endif %}{% if streak[p.id] >= 2 %} <span class="chip tiny warn">{{ streak[p.id] }} days off in a row</span>{% endif %}</span>
         {% if run and me.role != 'staff' %}
         <select name="st_{{ p.id }}" aria-label="Attendance of {{ p.full_name }}"><option value="">—</option>{% for k, v in ATTENDANCE.items() %}<option value="{{ k }}" {{ 'selected' if a and a.status == k }}>{{ v }}</option>{% endfor %}</select>

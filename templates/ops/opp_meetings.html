@@ -8,7 +8,7 @@
   <span class="eyebrow">Business development</span><h1>Meetings</h1>
   <p class="muted">Every meeting on every opportunity: when, with whom, and how it went.</p></div>
   <form method="get" class="filters"><input type="hidden" name="view" value="{{ view }}">
-    <select name="kind" data-autosubmit><option value="">All types</option>{% for k, v in OPP_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ OPP_ICONS[k] }} {{ v }}</option>{% endfor %}</select>
+    <select name="kind" data-autosubmit aria-label="Filter by type"><option value="">All types</option>{% for k, v in OPP_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ OPP_ICONS[k] }} {{ v }}</option>{% endfor %}</select>
   </form>
 </div>
 <div class="tabs" data-tour="opp-meet-tabs">

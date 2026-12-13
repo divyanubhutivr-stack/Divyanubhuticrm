@@ -8,7 +8,7 @@
   <p class="muted">Logins stay locked until the required documents are uploaded: franchise owners — signed agreement; staff — Aadhaar and signed staff agreement.</p></div>
   <form method="get" class="filters">
     <input name="q" value="{{ q }}" placeholder="Search name or station" aria-label="Search">
-    {% if me.role != 'franchise' %}<select name="role" data-autosubmit><option value="">Everyone</option>{% for r in OPS_ROLES %}<option value="{{ r }}" {{ 'selected' if f_role == r }}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select>{% endif %}
+    {% if me.role != 'franchise' %}<select name="role" data-autosubmit aria-label="Filter by role"><option value="">Everyone</option>{% for r in OPS_ROLES %}<option value="{{ r }}" {{ 'selected' if f_role == r }}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select>{% endif %}
   </form>
 </div>
 <div class="grid g-team">

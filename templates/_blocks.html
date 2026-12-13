@@ -1,7 +1,7 @@
 {% macro render_blocks(blocks) -%}
 {% for kind, title, content in blocks %}
   <div class="tb tb-{{ kind }}">
-    {% if title %}<h3>{{ title }}</h3>{% endif %}
+    {% if title %}<h2 class="h3">{{ title }}</h2>{% endif %}
     {% if kind == 'points' %}
       <ul class="tb-points">{% for p in content %}<li>{{ p }}</li>{% endfor %}</ul>
     {% elif kind == 'script' %}
@@ -12,8 +12,8 @@
       </div>
     {% elif kind == 'dodont' %}
       <div class="dodont">
-        <div class="do"><h4>✓ Do</h4><ul>{% for p in content[0] %}<li>{{ p }}</li>{% endfor %}</ul></div>
-        <div class="dont"><h4>✕ Don't</h4><ul>{% for p in content[1] %}<li>{{ p }}</li>{% endfor %}</ul></div>
+        <div class="do"><h3 class="h4">✓ Do</h3><ul>{% for p in content[0] %}<li>{{ p }}</li>{% endfor %}</ul></div>
+        <div class="dont"><h3 class="h4">✕ Don't</h3><ul>{% for p in content[1] %}<li>{{ p }}</li>{% endfor %}</ul></div>
       </div>
     {% elif kind == 'table' %}
       <div class="table-wrap"><table class="tbl tb-table">

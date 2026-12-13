@@ -35,7 +35,7 @@
     <thead><tr><th>Staff</th><th>Station</th><th>In / out</th><th>Leave streak</th><th>Status</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr class="{{ 'row-warn' if r.streak >= 3 }}">
-        <td><a href="{{ url_for('ops.person', uid=r.p.id) }}">{{ r.p.full_name }}</a></td>
+        <td>{% if ops_level(me) >= 2 or r.p.id == me.id %}<a href="{{ url_for('ops.person', uid=r.p.id) }}">{{ r.p.full_name }}</a>{% else %}{{ r.p.full_name }}{% endif %}</td>
         <td class="small">{{ r.p.station_name }}<div class="tiny muted">{{ r.p.city }}{{ ', ' if r.p.city }}{{ r.p.state }}</div></td>
         <td class="small">{% if r.a and r.a.check_in %}{{ r.a.check_in[11:16] }}{% if r.a.check_out %} – {{ r.a.check_out[11:16] }}{% endif %}{% else %}—{% endif %}</td>
         <td>{% if r.streak %}<span class="chip tiny {{ 'red-chip' if r.streak >= 3 else 'warn' }}">{{ r.streak }} day{{ '' if r.streak == 1 else 's' }}</span>{% else %}<span class="tiny muted">—</span>{% endif %}</td>

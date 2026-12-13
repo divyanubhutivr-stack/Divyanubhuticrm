@@ -7,8 +7,8 @@
   <p class="muted">{{ 'Every recorded call with its transcript. Search the words that were said.' if me.role in SALES_ADMINS else 'Your recorded calls and what was said.' }}</p></div>
 </div>
 <form class="filters card" method="get" data-tour="tr-filters">
-  <input name="q" value="{{ q }}" placeholder="Search a word, name or phone">
-  {% if callers %}<select name="user"><option value="">All callers</option>{% for u in callers %}<option value="{{ u.id }}" {{ 'selected' if who == u.id }}>{{ u.full_name }}</option>{% endfor %}</select>{% endif %}
+  <input name="q" value="{{ q }}" placeholder="Search a word, name or phone" aria-label="Search a word, name or phone">
+  {% if callers %}<select name="user" aria-label="Filter by caller"><option value="">All callers</option>{% for u in callers %}<option value="{{ u.id }}" {{ 'selected' if who == u.id }}>{{ u.full_name }}</option>{% endfor %}</select>{% endif %}
   <label class="small">From <input type="date" name="from" value="{{ d_from }}"></label>
   <label class="small">To <input type="date" name="to" value="{{ d_to }}"></label>
   <button class="btn">Search</button>

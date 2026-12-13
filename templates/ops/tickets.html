@@ -7,7 +7,7 @@
   <div><span class="eyebrow">Issue tracking</span><h1>Tickets</h1>
   <p class="muted">Hardware, staffing, infrastructure and content issues. Supervisors and the central team are alerted as soon as a ticket is raised.</p></div>
   <form method="get" class="filters"><input type="hidden" name="status" value="{{ status }}">
-    <select name="category" data-autosubmit><option value="">All types</option>{% for c in TICKET_CATS %}<option {{ 'selected' if cat == c }}>{{ c }}</option>{% endfor %}</select>
+    <select name="category" data-autosubmit aria-label="Filter by category"><option value="">All types</option>{% for c in TICKET_CATS %}<option {{ 'selected' if cat == c }}>{{ c }}</option>{% endfor %}</select>
   </form>
 </div>
 <div class="tabs">

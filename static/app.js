@@ -151,7 +151,9 @@
   if (bell) {
     bell.addEventListener('click', function (e) {
       e.stopPropagation(); panel.hidden = !panel.hidden;
+      bell.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
     });
+    bell.setAttribute('aria-expanded', 'false'); bell.setAttribute('aria-controls', 'bell-panel');
     document.addEventListener('click', function (e) {
       if (panel && !panel.hidden && !panel.contains(e.target)) panel.hidden = true;
     });
@@ -445,12 +447,25 @@
 
 /* ---------- shared handlers (no inline JavaScript — keeps the Content-Security-Policy strict) ---------- */
 (function () {
+  /* accessibility: menu state, current page, Escape to close */
+  function syncNav() {
+    var open = document.body.classList.contains('nav-open');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-nav-toggle]'), function (b) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  }
+  syncNav();
+  Array.prototype.forEach.call(document.querySelectorAll('.side-nav a.on, .bottom-nav a.on, .ws-switch a.on'), function (a) { a.setAttribute('aria-current', 'page'); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (document.body.classList.contains('nav-open')) { document.body.classList.remove('nav-open'); syncNav(); }
+    var bp = document.getElementById('bell-panel');
+    if (bp && !bp.hidden) { bp.hidden = true; var b = document.getElementById('bell'); if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); } }
+  });
   document.addEventListener('click', function (e) {
     var c = e.target.closest('button[data-confirm], a[data-confirm], input[type=submit][data-confirm]');
     if (c && !window.confirm(c.getAttribute('data-confirm'))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.target.closest('[data-print]')) { e.preventDefault(); window.print(); return; }
-    if (e.target.closest('[data-nav-toggle]')) { document.body.classList.toggle('nav-open'); return; }
-    if (e.target.closest('[data-nav-close]')) { document.body.classList.remove('nav-open'); }
+    if (e.target.closest('[data-nav-toggle]')) { document.body.classList.toggle('nav-open'); syncNav(); return; }
+    if (e.target.closest('[data-nav-close]')) { document.body.classList.remove('nav-open'); syncNav(); }
   }, true);
   document.addEventListener('submit', function (e) {
     var f = e.target;

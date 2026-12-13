@@ -6,7 +6,7 @@
 <h1>{{ 'Add a new lead' if is_new else 'Edit ' ~ c.name }}</h1>
 <form method="post" class="card form-card">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  <h3>Contact</h3>
+  <h2 class="h3">Contact</h2>
   <div class="row2">
     <label>Full name *<input name="name" value="{{ c.name or '' }}" required></label>
     <label>Phone *<input name="phone" value="{{ c.phone or '' }}" inputmode="tel" required placeholder="98765 43210"></label>
@@ -21,7 +21,7 @@
     <label>State<input name="state" value="{{ c.state or '' }}" placeholder="e.g. Rajasthan"></label>
     <label>Location type<select name="location_type"><option value="">—</option>{% for t in LOCATION_TYPES %}<option {{ 'selected' if c.location_type == t }}>{{ t }}</option>{% endfor %}</select></label>
   </div>
-  <h3>What we know so far</h3>
+  <h2 class="h3">What we know so far</h2>
   <div class="row2">
     <label>Budget<select name="budget"><option value="">Not known</option>{% for b in BUDGETS %}<option {{ 'selected' if c.budget == b }}>{{ b }}</option>{% endfor %}</select></label>
     <label>Temperature<select name="temperature"><option value="">Not rated</option>{% for t in TEMPERATURES %}<option {{ 'selected' if c.temperature == t }}>{{ t }}</option>{% endfor %}</select></label>

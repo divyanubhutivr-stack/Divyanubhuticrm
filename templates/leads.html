@@ -36,16 +36,16 @@
 
 <form class="filters" method="get">
   <input type="hidden" name="view" value="{{ view }}">
-  <input name="q" value="{{ q }}" placeholder="Search name, phone, city…">
+  <input name="q" value="{{ q }}" placeholder="Search name, phone, city…" aria-label="Search name, phone, city">
   {% if admin %}
-    <select name="owner" data-autosubmit>
+    <select name="owner" data-autosubmit aria-label="Filter by owner">
       <option value="">Everyone</option>
       <option value="none" {{ 'selected' if owner == 'none' }}>Nobody (unallotted)</option>
       {% for u in all_team %}<option value="{{ u.id }}" {{ 'selected' if owner == u.id|string }}>{{ u.full_name }} ({{ ROLES[u.role] }})</option>{% endfor %}
     </select>
   {% endif %}
   {% if admin or overview %}
-    <select name="phase" data-autosubmit>
+    <select name="phase" data-autosubmit aria-label="Filter by step">
       <option value="">Any phase</option>
       {% for p, label in PHASES.items() %}<option value="{{ p }}" {{ 'selected' if phase == p }}>{{ label }}</option>{% endfor %}
     </select>
@@ -56,11 +56,11 @@
       {% for b in batches %}<option value="{{ b }}" {{ 'selected' if batch == b }}>📋 {{ b }}</option>{% endfor %}
     </select>
   {% endif %}
-  <select name="temp" data-autosubmit>
+  <select name="temp" data-autosubmit aria-label="Filter by temperature">
     <option value="">Any temperature</option>
     {% for t in TEMPERATURES %}<option {{ 'selected' if temp == t }}>{{ t }}</option>{% endfor %}
   </select>
-  <select name="budget" data-autosubmit>
+  <select name="budget" data-autosubmit aria-label="Filter by budget">
     <option value="">Any budget</option>
     {% for b in BUDGETS %}<option {{ 'selected' if budget == b }}>{{ b }}</option>{% endfor %}
   </select>
@@ -76,7 +76,7 @@
     <label class="check"><input type="checkbox" id="check-all"> Select all</label>
     <span class="muted small" id="bulk-n">0 selected</span>
     <span class="grow"></span>
-    <select name="to" required>
+    <select name="to" required aria-label="Allot to">
       <option value="">Allot selected to…</option>
       <option value="even">⚖️ Share evenly across First Impression team</option>
       {% for u in stage1_team %}<option value="{{ u.id }}">{{ u.full_name }}{% if not u.training_done_at %} (in training){% endif %}</option>{% endfor %}
@@ -95,7 +95,7 @@
   <tbody>
   {% for c in rows %}
     <tr class="{{ 'row-over' if c.next_action_at and c.next_action_at <= now_s and c.phase in ('stage1','stage2') }}">
-      {% if admin %}<td><input type="checkbox" name="ids" value="{{ c.id }}" class="row-check" {{ 'disabled' if c.phase != 'stage1' }} title="{{ 'Only First Impression leads can be allotted here' if c.phase != 'stage1' }}"></td>{% endif %}
+      {% if admin %}<td><input type="checkbox" name="ids" value="{{ c.id }}" class="row-check" aria-label="Select {{ c.name }}" {{ 'disabled' if c.phase != 'stage1' }} title="{{ 'Only First Impression leads can be allotted here' if c.phase != 'stage1' }}"></td>{% endif %}
       <td>
         <a class="who" href="{{ url_for('lead_detail', lead_id=c.id) }}">{{ ui.avatar(c.name, 'sm') }}
           <span><b>{{ c.name }}</b><br><span class="small muted">{{ c.phone }}{% if c.city %} · {{ c.city }}{% endif %}</span>{% if admin and c.batch and not batch %}<br><span class="tiny muted">📋 {{ c.batch }}</span>{% endif %}</span></a>
@@ -108,7 +108,7 @@
           {% elif c.phase == 'won' %}<span class="chip pay-{{ payment_status(c)|slug }}">{{ payment_status(c) }}</span>{% endif %}</td>
       <td class="small">{% if c.s1_name %}<div>{{ c.s1_name }}</div>{% endif %}{% if c.s2_name %}<div class="muted">→ {{ c.s2_name }}</div>{% endif %}{% if not c.s1_name and not c.s2_name %}<span class="chip tiny warn">Unallotted</span>{% endif %}</td>
       <td class="nowrap">
-        {% if can_act(c) %}<a class="btn small call" href="tel:{{ c.phone }}">{{ ui.icon('phone', 14) }}</a>{% endif %}
+        {% if can_act(c) %}<a class="btn small call" href="tel:{{ c.phone }}" aria-label="Call {{ c.name }}" title="Call {{ c.name }}">{{ ui.icon('phone', 14) }}</a>{% endif %}
         <a class="btn small" href="{{ url_for('lead_detail', lead_id=c.id) }}">Open</a>
       </td>
     </tr>

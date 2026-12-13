@@ -52,7 +52,7 @@
       {% if active_count and same_role %}
       <form method="post" class="row-inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="move">
-        <select name="to_user">{% for o in same_role %}<option value="{{ o.id }}">{{ o.full_name }}</option>{% endfor %}</select>
+        <select name="to_user" aria-label="Move to">{% for o in same_role %}<option value="{{ o.id }}">{{ o.full_name }}</option>{% endfor %}</select>
         <button class="btn" data-confirm="Move all active leads to the selected person?">Move all active leads</button>
       </form>
       {% endif %}
