@@ -29,7 +29,7 @@
 {% set sales_admin = me.role in ('admin','bd_admin') %}
 {% set lv = ops_level(me) %}
 {# Admin works in three separate areas; everyone else only ever sees their own team's area #}
-{% set admin_eps = ('admin_hub','team','team_edit','security_log','backups','storage','ops.settings','account_password','help_tours') %}
+{% set admin_eps = ('admin_hub','admin_tasks','team_links','team','team_edit','security_log','backups','storage','ops.settings','account_password','help_tours') %}
 {% set ws = ('admin' if ep in admin_eps else ('ops' if ep.startswith('ops.') and ep not in ('ops.opportunities','ops.opportunity','ops.opp_new','ops.opp_edit','ops.opp_meetings','ops.opp_meeting') else 'bd')) if me.role == 'admin' else ('ops' if opsrole else 'bd') %}
 <aside class="sidebar" id="sidebar">
   <a class="brand" href="{{ url_for('admin_hub') if me.role == 'admin' else url_for('home') }}">
@@ -47,9 +47,11 @@
     {% if me.role == 'admin' and ws == 'admin' %}
       <span class="nav-label">Admin</span>
       <a href="{{ url_for('admin_hub') }}" class="{{ 'on' if ep == 'admin_hub' }}">{{ ui.icon('home') }} Admin home</a>
+      <a href="{{ url_for('admin_tasks') }}" class="{{ 'on' if ep == 'admin_tasks' }}">{{ ui.icon('check') }} My tasks</a>
       <span class="nav-label">Logins</span>
       <a href="{{ url_for('team') }}" class="{{ 'on' if ep in ('team','team_edit') }}">{{ ui.icon('users') }} Business dev. team</a>
       <a href="{{ url_for('ops.people') }}">{{ ui.icon('users') }} Operations people</a>
+      <a href="{{ url_for('team_links') }}" class="{{ 'on' if ep == 'team_links' }}">{{ ui.icon('arrow') }} Department links</a>
       <span class="nav-label">Safety &amp; settings</span>
       <a href="{{ url_for('security_log') }}" class="{{ 'on' if ep == 'security_log' }}">{{ ui.icon('check') }} Security log</a>
       <a href="{{ url_for('backups') }}" class="{{ 'on' if ep == 'backups' }}">{{ ui.icon('download') }} Backups</a>

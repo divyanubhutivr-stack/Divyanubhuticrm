@@ -447,6 +447,16 @@
 
 /* ---------- shared handlers (no inline JavaScript — keeps the Content-Security-Policy strict) ---------- */
 (function () {
+  /* copy-to-clipboard buttons (department links) */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]'); if (!b) return;
+    var text = b.getAttribute('data-copy');
+    var done = function () { var t = b.textContent; b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = t; }, 1600); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, function () {}); }
+    else { var i = b.parentNode.querySelector('input'); if (i) { i.select(); try { document.execCommand('copy'); done(); } catch (x) {} } }
+  });
+  document.addEventListener('focusin', function (e) { if (e.target.matches && e.target.matches('[data-select-all]')) e.target.select(); });
+
   /* accessibility: menu state, current page, Escape to close */
   function syncNav() {
     var open = document.body.classList.contains('nav-open');

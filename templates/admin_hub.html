@@ -7,6 +7,14 @@
   <p class="muted">Three separate areas. Each team only sees its own; you see all of them.</p></div>
 </div>
 
+{% set ts = task_summary(me.id) %}
+<section class="card hub-tasks" data-tour="hub-tasks">
+  <div class="card-head"><h2>{{ ui.icon('check', 18) }} My tasks</h2>
+    <span class="small">{% if ts.overdue %}<span class="chip tiny red">{{ ts.overdue }} overdue</span> {% endif %}<a href="{{ url_for('admin_tasks') }}">{{ ts.open }} open · all tasks →</a></span></div>
+  {% if ts.next %}
+  <ul class="hub-task-list">{% for t in ts.next %}<li><span class="dot p-{{ t.priority }}"></span><b>{{ t.title }}</b>{% if t.due_at %}<span class="tiny muted">{{ t.due_at|nicedt }}</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="muted small">No open tasks. <a href="{{ url_for('admin_tasks') }}">Add one →</a></p>{% endif %}
+</section>
 <div class="ws-grid">
   <section class="ws-card ws-bd" data-tour="ws-bd">
     <div class="ws-head"><span class="ws-ic">📞</span><div><h2>Business development</h2><p class="muted small">Category 1 First Impression · Category 2 Closing · Category 3 Field, plus tenders &amp; opportunities</p></div></div>
@@ -52,6 +60,7 @@
       <a href="{{ url_for('backups') }}"><b>{{ '✓' if adm.backup else '!' }}</b><span>{{ 'last backup ' ~ adm.backup if adm.backup else 'no backup yet' }}</span></a>
     </div>
     <div class="ws-links">
+      <a class="btn small" href="{{ url_for('team_links') }}">Department links</a>
       <a class="btn small" href="{{ url_for('team') }}">Business dev. team &amp; logins</a>
       <a class="btn small" href="{{ url_for('ops.people') }}">Operations people &amp; logins</a>
       <a class="btn small" href="{{ url_for('security_log') }}">Security log</a>

@@ -26,9 +26,10 @@
 
       {% if not team %}
       <h2>Sign in</h2>
-      <p class="auth-sub">Choose your team to continue.</p>
+      {% set lctx = g.login_ctx or {} %}
+      <p class="auth-sub">{{ 'Your team signs in with the private link your admin sent you. Open that link on this phone or computer.' if lctx.links_only else 'Choose your team to continue.' }}</p>
       <nav class="team-list" aria-label="Teams">
-        {% for key, t in TEAMS.items() %}
+        {% for key, t in TEAMS.items() if not lctx.links_only or key == 'admin' %}
         <a class="team-card t-{{ key }}" href="{{ url_for('login', team=key, next=request.args.get('next')) }}">
           <span class="team-ic">{{ ui.icon(TEAM_ICONS[key], 20) }}</span>
           <span class="team-txt"><b>{{ t.title }}</b><small>{{ t.sub }}</small></span>
@@ -39,7 +40,8 @@
 
       {% else %}
       {% set t = TEAMS[team] %}
-      <a class="auth-back" href="{{ url_for('login', next=request.args.get('next')) }}">← All teams</a>
+      {% if g.login_ctx and g.login_ctx.locked %}<span class="auth-locked">{{ ui.icon('lock', 13) }} Your team's sign-in</span>
+      {% else %}<a class="auth-back" href="{{ url_for('login', next=request.args.get('next')) }}">← All teams</a>{% endif %}
       <h2>{{ t.title }}</h2>
       <p class="auth-sub">{{ 'Sign in with the ID and password you chose when setting up the CRM.' if team == 'admin' else 'Sign in with the ID and password your admin gave you.' }}</p>
       {% if demo %}

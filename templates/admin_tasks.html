@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}My tasks{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Super Admin</span><h1>My tasks</h1>
+  <p class="muted">Your own to-do list. Only you can see it. Tasks with a time remind you in the bell 30 minutes before.</p></div>
+</div>
+
+<div class="kpis">
+  {{ ui.kpi('Open', k.open, 'still to do', 'plum', url_for('admin_tasks'), 'list') }}
+  {{ ui.kpi('Overdue', k.overdue, 'past their time', 'red' if k.overdue else '', url_for('admin_tasks', view='today'), 'clock') }}
+  {{ ui.kpi('Due today', k.today, 'by tonight', 'brand', url_for('admin_tasks', view='today'), 'bell') }}
+  {{ ui.kpi('Done', k.done_week, 'in the last 7 days', 'green', url_for('admin_tasks', view='done'), 'check') }}
+</div>
+
+<div class="grid g-task">
+<section class="card" data-tour="task-list">
+  <div class="tabs">
+    {% for key, label in [('open', 'Open'), ('today', 'Today & overdue'), ('done', 'Done'), ('all', 'All')] %}
+    <a href="{{ url_for('admin_tasks', view=key, area=area or None) }}" class="{{ 'on' if view == key }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <form method="get" class="filters">
+    <input type="hidden" name="view" value="{{ view }}">
+    <select name="area" data-autosubmit aria-label="Filter by area"><option value="">All areas</option>{% for k_, v in AREAS.items() %}<option value="{{ k_ }}" {{ 'selected' if area == k_ }}>{{ v }}</option>{% endfor %}</select>
+  </form>
+  {% if rows %}
+  <ul class="task-list">
+    {% for t in rows %}
+    {% set late = t.status != 'done' and t.due_at and t.due_at < now_s %}
+    <li class="task {{ 'done' if t.status == 'done' }} {{ 'late' if late }} p-{{ t.priority }}">
+      <form method="post" action="{{ url_for('admin_task_update', tid=t.id) }}" class="task-check">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="view" value="{{ view }}">
+        <button name="action" value="{{ 'todo' if t.status == 'done' else 'done' }}" class="tick" aria-label="{{ 'Mark as not done' if t.status == 'done' else 'Mark as done' }}: {{ t.title }}">{% if t.status == 'done' %}{{ ui.icon('check', 16) }}{% endif %}</button>
+      </form>
+      <div class="task-body">
+        <b>{{ t.title }}</b>
+        {% if t.notes %}<p class="small muted pre">{{ t.notes }}</p>{% endif %}
+        <div class="task-meta">
+          {% if t.due_at %}<span class="chip tiny {{ 'red' if late else ('warn' if t.due_at < tomorrow and t.status != 'done' else '') }}">{{ ui.icon('clock', 11) }} {{ t.due_at|nicedt }}</span>{% endif %}
+          {% if t.priority == 'high' %}<span class="chip tiny red">High</span>{% elif t.priority == 'low' %}<span class="chip tiny">Low</span>{% endif %}
+          <span class="chip tiny plum">{{ AREAS[t.area] }}</span>
+          {% if t.status == 'doing' %}<span class="chip tiny warn">In progress</span>{% endif %}
+          {% if t.status == 'done' and t.done_at %}<span class="tiny muted">done {{ t.done_at|nicedt }}</span>{% endif %}
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('admin_task_update', tid=t.id) }}" class="task-actions">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="view" value="{{ view }}">
+        {% if t.status == 'todo' %}<button class="btn small ghost" name="action" value="doing">Start</button>{% endif %}
+        {% if t.status != 'done' and t.due_at %}<button class="btn small ghost" name="action" value="snooze" title="Move to tomorrow">+1 day</button>{% endif %}
+        <a class="btn small ghost" href="{{ url_for('admin_tasks', view=view, edit=t.id) }}#task-form">{{ ui.icon('edit', 14) }}<span class="sr-only">Edit {{ t.title }}</span></a>
+        <button class="btn small ghost danger" name="action" value="delete" data-confirm="Delete this task?" aria-label="Delete {{ t.title }}">✕</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">{{ 'Nothing here. Add your first task →' if view == 'open' else 'No tasks in this view.' }}</p>
+  {% endif %}
+</section>
+
+<section class="card sticky" id="task-form" data-tour="task-add">
+  {% set e = edit %}
+  <h2>{{ 'Edit task' if e else 'Add a task' }}</h2>
+  <form method="post" action="{{ url_for('admin_task_update', tid=e.id) if e else url_for('admin_tasks', view=view) }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if e %}<input type="hidden" name="action" value="save"><input type="hidden" name="view" value="{{ view }}">{% endif %}
+    <label>What needs to be done<input name="title" required maxlength="200" value="{{ e.title if e else '' }}" placeholder="e.g. Approve Jaipur station agreement"></label>
+    <label>Notes (optional)<textarea name="notes" rows="3" maxlength="2000">{{ e.notes if e and e.notes else '' }}</textarea></label>
+    <div class="row-2">
+      <label>Due date<input type="date" name="due_date" value="{{ e.due_at[:10] if e and e.due_at else '' }}"></label>
+      <label>Time<input type="time" name="due_time" value="{{ e.due_at[11:16] if e and e.due_at else '' }}"></label>
+    </div>
+    <div class="row-2">
+      <label>Priority<select name="priority">{% for k_, v in PRIORITIES.items() %}<option value="{{ k_ }}" {{ 'selected' if (e.priority if e else 'normal') == k_ }}>{{ v }}</option>{% endfor %}</select></label>
+      <label>Area<select name="area">{% for k_, v in AREAS.items() %}<option value="{{ k_ }}" {{ 'selected' if (e.area if e else 'general') == k_ }}>{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <button class="btn primary wide">{{ 'Save task' if e else 'Add task' }}</button>
+    {% if e %}<a class="btn ghost wide" href="{{ url_for('admin_tasks', view=view) }}">Cancel</a>{% endif %}
+  </form>
+</section>
+</div>
+{% endblock %}

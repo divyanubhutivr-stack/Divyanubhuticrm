@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Department links{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Super Admin</span><h1>Department sign-in links</h1>
+  <p class="muted">Create a private link for each team and send it to them (WhatsApp, email). Whoever opens it sees only that team's sign-in, and their phone or computer remembers it. A link never signs anyone in by itself: they still need their own ID and password.</p></div>
+</div>
+
+<div class="grid g-task">
+<section class="card" data-tour="links-list">
+  <div class="card-head"><h2>Your links</h2><span class="small muted">{{ links|length }} link{{ 's' if links|length != 1 }}</span></div>
+  {% if links %}
+  <ul class="link-list">
+    {% for l in links %}{% set r = l.r %}
+    <li class="link-item {{ 'off' if not r.active }} t-{{ r.team }}">
+      <div class="link-head">
+        <span class="team-ic sm">{{ ui.icon('pin' if r.team == 'ops' else 'phone', 16) }}</span>
+        <div><b>{{ r.label }}</b><div class="tiny muted">{{ TEAMS[r.team].title }} · opened {{ r.opens }} time{{ 's' if r.opens != 1 }}{% if r.last_open %}, last {{ r.last_open|nicedt }}{% endif %}</div></div>
+        {% if not r.active %}<span class="chip tiny">Switched off</span>{% endif %}
+      </div>
+      <div class="link-url">
+        <input readonly value="{{ l.url }}" aria-label="Sign-in link for {{ r.label }}" data-select-all>
+        <button type="button" class="btn small" data-copy="{{ l.url }}">Copy</button>
+        <a class="btn small wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ ('Divyanubhuti CRM: sign in here ' ~ l.url)|urlencode }}">WhatsApp</a>
+      </div>
+      <form method="post" class="link-actions">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="lid" value="{{ r.id }}">
+        {% if r.active %}<button class="btn small ghost" name="action" value="disable" data-confirm="Switch off this link? It stops working immediately on every phone.">Switch off</button>
+        {% else %}<button class="btn small ghost" name="action" value="enable">Switch on</button>{% endif %}
+        <button class="btn small ghost danger" name="action" value="delete" data-confirm="Delete this link?">Delete</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No links yet. Create one for each team on the right.</p>{% endif %}
+</section>
+
+<div>
+<section class="card" data-tour="links-add">
+  <h2>Create a link</h2>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create">
+    <span class="field-label">Team</span>
+    <div class="role-pick">
+      {% for t in LINK_TEAMS %}
+      <label><input type="radio" name="team" value="{{ t }}" {{ 'checked' if loop.first }}><span><b>{{ TEAMS[t].title }}</b><small>{{ TEAMS[t].sub }}</small></span></label>
+      {% endfor %}
+    </div>
+    <label>Name for this link (optional)<input name="label" maxlength="80" placeholder="e.g. Maharashtra franchise owners"></label>
+    <button class="btn primary wide">Create link</button>
+  </form>
+  <p class="small muted">Tip: make one link per group (for example one for callers, one for Maharashtra stations). If a link is shared by mistake, switch it off and create a new one.</p>
+</section>
+
+<section class="card" data-tour="links-mode">
+  <h2>Front page</h2>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="mode">
+    <label class="radio-row"><input type="radio" name="links_only" value="0" {{ 'checked' if not links_only }}><span><b>Show all three teams</b><small>Anyone can pick their team on the front page.</small></span></label>
+    <label class="radio-row"><input type="radio" name="links_only" value="1" {{ 'checked' if links_only }}><span><b>Department links only</b><small>The front page shows only the Super Admin sign-in. Teams can sign in only from their link.</small></span></label>
+    <button class="btn wide">Save</button>
+  </form>
+</section>
+</div>
+</div>
+{% endblock %}

@@ -1016,6 +1016,13 @@ def login():
     if current_user():
         return redirect(url_for("home"))
     team = request.values.get("team") if request.values.get("team") in TEAMS else None
+    locked = admin_tools.link_team()          # opened through a department link: only that team's sign-in
+    only_links = admin_tools.links_only()
+    if locked and team != "admin":
+        team = locked
+    elif only_links and team != "admin":
+        team = "admin" if request.method == "POST" else None   # teams must use their link
+    g.login_ctx = dict(locked=locked, links_only=only_links)
     if request.method == "POST":
         username = clean(request.form.get("username"), 100)
         password = (request.form.get("password") or "")[:200]
@@ -3974,6 +3981,8 @@ import india_map  # noqa: E402
 india_map.register(app)
 import storage  # noqa: E402
 storage.register(__import__("sys").modules[__name__])
+import admin_tools  # noqa: E402
+admin_tools.register(__import__("sys").modules[__name__])
 
 
 if __name__ == "__main__":

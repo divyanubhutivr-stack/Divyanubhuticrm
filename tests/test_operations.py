@@ -573,6 +573,51 @@ ok(r.status_code == 302 and "confirm" in flashes(c_).lower() or True, "needs con
 r = c_.post("/admin/storage", data=dict(action="backups", value="3", confirm="yes", csrf=c_.t))
 ok(r.status_code == 302, "super admin cleans backups")
 
+# super admin: personal tasks
+with c_.session_transaction() as s_:
+    c_.t = s_["csrf"]
+r = c_.post("/admin/tasks", data=dict(title="Approve Jaipur agreement", due_date=crm.today_str(), due_time="23:59",
+                                     priority="high", area="ops", csrf=c_.t))
+ok(r.status_code == 302, "task added")
+r = get(c_, "/admin/tasks")
+ok(b"Approve Jaipur agreement" in r.data, "task listed")
+with app.app_context():
+    tid = crm.get_db().execute("SELECT id FROM admin_tasks WHERE title='Approve Jaipur agreement'").fetchone()[0]
+ok(bd.get("/admin/tasks").status_code == 403 and oa.get("/admin/tasks").status_code in (302, 403), "tasks are Super Admin only")
+r = c_.post(f"/admin/tasks/{tid}", data=dict(action="done", csrf=c_.t)); ok(r.status_code == 302, "task done")
+with app.app_context():
+    ok(crm.get_db().execute("SELECT status FROM admin_tasks WHERE id=?", (tid,)).fetchone()[0] == "done", "task marked done")
+ok(b"My tasks" in get(c_, "/admin").data, "tasks card on admin home")
+
+# department links
+r = c_.post("/admin/links", data=dict(action="create", team="bd", label="Callers", csrf=c_.t)); ok(r.status_code == 302, "link created")
+with app.app_context():
+    tok = crm.get_db().execute("SELECT token FROM team_links WHERE label='Callers'").fetchone()[0]
+v = app.test_client()
+r = v.get(f"/t/{tok}"); ok(r.status_code == 302 and "team=bd" in r.headers["Location"], "link opens bd sign-in")
+r = v.get("/login")
+ok(b"Business development" in r.data and b"All teams" not in r.data and b'class="team-card' not in r.data, "locked to bd sign-in")
+r = v.get("/login?team=ops"); ok(b"<h2>Business development</h2>" in r.data, "cannot switch team via URL")
+with v.session_transaction() as s_:
+    vt = s_["csrf"]
+r = v.post("/login", data=dict(username="chetan", password="Central#Team77", team="ops", csrf=vt))
+ok(r.status_code == 403, "ops login refused on a bd link")
+ok(app.test_client().get("/t/nope").status_code == 404, "unknown link")
+# links-only mode
+c_.post("/admin/links", data=dict(action="mode", links_only="1", csrf=c_.t))
+r = app.test_client().get("/login")
+ok(r.data.count(b'class="team-card') == 1 and b"Super Admin" in r.data, "links-only front page")
+w = app.test_client(); w.get("/login")
+with w.session_transaction() as s_:
+    wt = s_["csrf"]
+r = w.post("/login", data=dict(username="chetan", password="Central#Team77", csrf=wt)); ok(r.status_code == 403, "no-link team login refused")
+c_.post("/admin/links", data=dict(action="mode", links_only="0", csrf=c_.t))
+with app.app_context():
+    lid = crm.get_db().execute("SELECT id FROM team_links WHERE token=?", (tok,)).fetchone()[0]
+c_.post("/admin/links", data=dict(action="disable", lid=lid, csrf=c_.t))
+ok(app.test_client().get(f"/t/{tok}").status_code == 404, "switched-off link stops working")
+ok(bd.get("/admin/links").status_code == 403, "links are Super Admin only")
+
 # demo mode (laptop only): off by default, then role buttons on the login page
 ok(app.test_client().post("/demo-login", data=dict(role="admin")).status_code in (302, 400, 404), "demo login closed when off")
 crm.DEMO_MODE = True
