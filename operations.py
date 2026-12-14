@@ -1436,7 +1436,7 @@ def people():
             station_or_404(station_id)       # must be a station this login may manage
         problem = None
         if not name or not core.USERNAME_RE.match(username):
-            problem = "Enter a name and a login ID (3+ letters/numbers, no spaces)."
+            problem = "Enter a name and a login ID (3+ letters or numbers)."
         elif db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
             problem = f"The login ID '{username}' is already taken."
         elif core.password_problem(password, username):

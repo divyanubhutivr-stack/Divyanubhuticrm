@@ -1156,7 +1156,7 @@ def setup():
             db.commit()
             error = "The setup code is not right. Copy it from the file data/SETUP-CODE.txt on the server."
         elif not form["full_name"] or not USERNAME_RE.match(form["username"]):
-            error = "Enter your name and a login ID (3+ letters/numbers, no spaces)."
+            error = "Enter your name and a login ID (3+ letters or numbers)."
         elif password != request.form.get("password2"):
             error = "The two passwords are different."
         elif password_problem(password, form["username"]):
@@ -3591,7 +3591,7 @@ def export_payments():
 # ==========================================================================
 # Team (admin only)
 # ==========================================================================
-USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,40}$")
+USERNAME_RE = re.compile(r"^(?=.{3,40}$)[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$")   # single spaces allowed, e.g. "Mahesh Sharma"
 
 
 @app.route("/admin")
@@ -3644,7 +3644,7 @@ def team():
         if role not in role_choices():
             abort(403)
         if not full_name or not USERNAME_RE.match(username) or role not in ROLES:
-            flash("Enter a name, a login ID (3+ letters/numbers, no spaces) and a category.", "error")
+            flash("Enter a name, a login ID (3+ letters or numbers) and a category.", "error")
         elif password_problem(password, username):
             flash(password_problem(password, username), "error")
         elif db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
@@ -3698,7 +3698,7 @@ def team_edit(uid):
             if uid == me["id"]:
                 role, active = me["role"], 1     # don't lock yourself out
             if not full_name or not USERNAME_RE.match(username):
-                flash("Enter a name and a login ID (3+ letters/numbers, no spaces).", "error")
+                flash("Enter a name and a login ID (3+ letters or numbers).", "error")
             elif db.execute("SELECT 1 FROM users WHERE username=? AND id<>?", (username, uid)).fetchone():
                 flash(f"The login ID '{username}' is already taken.", "error")
             elif password and password_problem(password, username):
@@ -3988,8 +3988,43 @@ def server_error(e):
                                 "If it keeps happening, tell your admin."), 500
 
 
+def reset_super_admin_from_env():
+    """Recovery: set the Super Admin's login ID and password from CRM_RESET_ADMIN_ID / CRM_RESET_ADMIN_PASSWORD.
+    Applied once per value (a marker in the data folder), so a restart never undoes a later password change.
+    Remove both variables after use."""
+    new_id = clean(os.environ.get("CRM_RESET_ADMIN_ID"), 40)
+    new_pw = os.environ.get("CRM_RESET_ADMIN_PASSWORD") or ""
+    if not new_id or not new_pw:
+        return
+    import hashlib
+    mark = hashlib.sha256(f"{new_id}\n{new_pw}".encode()).hexdigest()
+    mark_path = os.path.join(DATA_DIR, "ADMIN-RESET-DONE.txt")
+    if os.path.exists(mark_path) and mark in open(mark_path, encoding="utf-8").read():
+        return
+    db = get_db()
+    admin = db.execute("SELECT * FROM users WHERE role='admin' ORDER BY active DESC, id LIMIT 1").fetchone()
+    if admin is None:
+        log.warning("Admin reset skipped: there is no Super Admin yet (use the setup page).")
+        return
+    clash = db.execute("SELECT id FROM users WHERE lower(username)=lower(?) AND id<>?", (new_id, admin["id"])).fetchone()
+    if clash or len(new_pw) < MIN_PASSWORD:
+        log.warning("Admin reset skipped: that login ID is taken by someone else, or the password is too short.")
+        return
+    db.execute("""UPDATE users SET username=?, password_hash=?, default_password=0, active=1,
+                  session_version=session_version+1 WHERE id=?""",
+               (new_id, generate_password_hash(new_pw), admin["id"]))
+    db.execute("DELETE FROM login_attempts")
+    db.execute("INSERT INTO audit_log (user_id, username, action, detail, ip, at) VALUES (?,?,?,?,?,?)",
+               (admin["id"], new_id, "admin_reset_from_server", f"login ID was {admin['username']}", "server", now_str()))
+    db.commit()
+    with open(mark_path, "a", encoding="utf-8") as f:
+        f.write(mark + "\n")
+    log.warning("Super Admin login was reset from the server settings. Remove CRM_RESET_ADMIN_* now.")
+
+
 with app.app_context():
     init_db()
+    reset_super_admin_from_env()
 
 
 # Operations workspace (stations, franchise, staff, billing, devices, tickets) - see operations.py

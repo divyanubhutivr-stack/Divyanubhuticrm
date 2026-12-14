@@ -320,7 +320,7 @@ def _hire(c):
     role = c["role"]
     username = core.clean(request.form.get("username"), 40).lower()
     if not core.USERNAME_RE.match(username or ""):
-        flash("Choose a login ID: 3+ letters or numbers, no spaces.", "error")
+        flash("Choose a login ID: 3+ letters or numbers.", "error")
         return redirect(url_for("hiring_candidate", cid=cid))
     if db.execute("SELECT 1 FROM users WHERE lower(username)=?", (username,)).fetchone():
         flash(f"The login ID '{username}' is already taken.", "error")
