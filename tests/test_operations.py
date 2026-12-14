@@ -618,6 +618,26 @@ c_.post("/admin/links", data=dict(action="disable", lid=lid, csrf=c_.t))
 ok(app.test_client().get(f"/t/{tok}").status_code == 404, "switched-off link stops working")
 ok(bd.get("/admin/links").status_code == 403, "links are Super Admin only")
 
+# sign-in: any letter case, mobile number, everyone changes own password, temporary passwords
+_, r = team_login("ops", "CHETAN", "Central#Team77"); ok(r.status_code == 302, "login ID is not case-sensitive")
+with app.app_context():
+    crm.get_db().execute("UPDATE users SET phone='9811100077' WHERE username='chetan'"); crm.get_db().commit()
+_, r = team_login("ops", "98111 00077", "Central#Team77"); ok(r.status_code == 302, "login with mobile number")
+cx, r = team_login("ops", "chetan", "Central#Team77")
+ok(cx.get("/account/password").status_code == 200, "team member can open change password")
+with app.app_context():
+    sita_id = crm.get_db().execute("SELECT id FROM users WHERE username='sita'").fetchone()[0]
+r = post(ch, f"/ops/people/{sita_id}", dict(action="temp_password"))
+msg = flashes(ch)
+m_ = re.search(r"Temporary password for [^:]+: (\S+)", msg) or re.search(r": ([A-Za-z]+-\d{4}-[A-Za-z]+)", msg)
+with app.app_context():
+    ok(crm.get_db().execute("SELECT default_password FROM users WHERE id=?", (sita_id,)).fetchone()[0] == 1, "temporary password forces change")
+if m_:
+    sx, r = team_login("ops", "sita", m_.group(1)); ok(r.status_code == 302, "temporary password works")
+    ok(sx.get("/ops/").status_code == 302 and "/account/password" in sx.get("/ops/").headers.get("Location", ""), "must set own password first")
+else:
+    ok(False, "temporary password shown: " + msg[:80])
+
 # demo mode (laptop only): off by default, then role buttons on the login page
 ok(app.test_client().post("/demo-login", data=dict(role="admin")).status_code in (302, 400, 404), "demo login closed when off")
 crm.DEMO_MODE = True

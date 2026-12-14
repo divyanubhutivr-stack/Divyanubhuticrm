@@ -42,6 +42,7 @@
       <label>Full name<input name="full_name" required maxlength="100"></label>
       <label>Login ID<input name="username" required pattern="[A-Za-z0-9._\-]{3,40}" autocapitalize="none"><span class="hint">Letters, numbers, dot, dash — no spaces.</span></label>
       <label>Password<input name="password" required minlength="8" type="text" autocomplete="new-password"></label>
+      <label class="check small"><input type="checkbox" name="must_change" value="1" checked> Ask them to choose their own password at first sign-in</label>
       <label>Mobile<input name="phone" inputmode="tel"></label>
       <label data-for-role="staff">Station<select name="station_id"><option value="">Choose…</option>{% for s in stations %}<option value="{{ s.id }}">{{ s.name }} ({{ s.code }})</option>{% endfor %}</select></label>
       {% if 'supervisor' in can_add %}

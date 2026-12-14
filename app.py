@@ -175,7 +175,7 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SECURE=IS_HTTPS,
     SESSION_COOKIE_SAMESITE="Lax",
-    PERMANENT_SESSION_LIFETIME=timedelta(days=int(os.environ.get("CRM_SESSION_DAYS", "7"))),
+    PERMANENT_SESSION_LIFETIME=timedelta(days=int(os.environ.get("CRM_SESSION_DAYS", "30"))),   # "keep me signed in"
     MAX_CONTENT_LENGTH=60 * 1024 * 1024,   # call recordings
     SEND_FILE_MAX_AGE_DEFAULT=timedelta(days=30),   # static files are versioned with ?v=
 )
@@ -621,6 +621,21 @@ def password_problem(password, username=""):
     return None
 
 
+TEMP_WORDS = ("Lotus", "Diya", "Ganga", "Peacock", "Mango", "Tulsi", "Kesar", "Banyan", "Monsoon", "Sitar", "Chandan", "Himalaya")
+
+
+def temp_password():
+    """Easy to read out on the phone, hard to guess: e.g. Ganga-4821-Diya."""
+    import secrets as _s
+    return f"{_s.choice(TEMP_WORDS)}-{_s.randbelow(9000) + 1000}-{_s.choice(TEMP_WORDS)}"
+
+
+def set_password(uid, password, must_change):
+    get_db().execute("UPDATE users SET password_hash=?, default_password=? WHERE id=?",
+                     (generate_password_hash(password), 1 if must_change else 0, uid))
+    end_sessions(uid)
+
+
 def end_sessions(uid):
     """Log this person out on every phone / laptop."""
     get_db().execute("UPDATE users SET session_version = session_version + 1 WHERE id=?", (uid,))
@@ -1031,7 +1046,11 @@ def login():
             audit("login_locked", f"login ID '{username}'", user={})
             flash("Too many wrong tries. Wait 15 minutes and try again, or ask your admin.", "error")
             return render_template("login.html", username=username, team=team, demo=_demo_cards(team)), 429
-        user = db.execute("SELECT * FROM users WHERE username=? AND active=1", (username,)).fetchone()
+        # login ID in any letter case, or the mobile number saved on the login
+        user = db.execute("SELECT * FROM users WHERE lower(username)=lower(?) AND active=1", (username,)).fetchone()
+        if user is None and norm_phone(username):
+            hits = db.execute("SELECT * FROM users WHERE phone=? AND phone<>'' AND active=1", (norm_phone(username),)).fetchall()
+            user = hits[0] if len(hits) == 1 else None
         # always run one hash check so a wrong login ID takes as long as a wrong password
         ok = check_password_hash(user["password_hash"] if user else _DUMMY_HASH, password)
         if user and ok and team and team_of(user["role"]) != team:
@@ -1043,7 +1062,7 @@ def login():
         if user and ok:
             db.execute("DELETE FROM login_attempts WHERE ip=? AND username=?", (client_ip(), username.lower()))
             session.clear()
-            session.permanent = True
+            session.permanent = request.form.get("remember", "1") == "1"   # shared computer: untick to sign out on close
             session["uid"] = user["id"]
             session["sv"] = user["session_version"]
             db.execute("UPDATE users SET last_login=? WHERE id=?", (now_str(), user["id"]))
@@ -1164,11 +1183,8 @@ def setup():
 @app.route("/account/password", methods=["GET", "POST"])
 @login_required
 def account_password():
-    """Change my own password. Team members' passwords are set by Admin, so this is for Admin
-    (and for anyone whose password Admin marked 'must change')."""
+    """Change my own password (everyone). Forced when the admin gave a temporary password."""
     me = current_user()
-    if me["role"] not in ("admin", "bd_admin", "ops_admin") and not me["default_password"]:
-        abort(403)
     error = None
     if request.method == "POST":
         current = request.form.get("current") or ""
@@ -3634,10 +3650,10 @@ def team():
         elif db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
             flash(f"The login ID '{username}' is already taken.", "error")
         else:
-            db.execute("""INSERT INTO users (username, full_name, password_hash, role, phone, created_at)
-                          VALUES (?,?,?,?,?,?)""",
+            db.execute("""INSERT INTO users (username, full_name, password_hash, role, phone, default_password, created_at)
+                          VALUES (?,?,?,?,?,?,?)""",
                        (username, full_name, generate_password_hash(password), role,
-                        norm_phone(request.form.get("phone")), now_str()))
+                        norm_phone(request.form.get("phone")), 1 if request.form.get("must_change") else 0, now_str()))
             db.commit()
             audit("user_created", f"{username} ({ROLES[role]})")
             extra = " They must finish the training before their leads unlock." if role == "stage1" else ""
@@ -3696,8 +3712,8 @@ def team_edit(uid):
                                            ("switched off" if not active else "switched on", active != user["active"]),
                                            ("login ID", username != user["username"])) if on]
                 if password:
-                    db.execute("UPDATE users SET password_hash=?, default_password=0 WHERE id=?",
-                               (generate_password_hash(password), uid))
+                    db.execute("UPDATE users SET password_hash=?, default_password=? WHERE id=?",
+                               (generate_password_hash(password), 1 if request.form.get("must_change") and uid != me["id"] else 0, uid))
                 if password or role != user["role"] or not active:
                     end_sessions(uid)        # old sessions stop working straight away
                     if uid == me["id"]:
@@ -3727,6 +3743,13 @@ def team_edit(uid):
                 db.commit()
                 audit("leads_moved", f"{len(ids)} from {user['username']} to {target['username']}")
                 flash(f"Moved {len(ids)} active leads to {target['full_name']}.", "ok")
+        elif action == "temp_password" and uid != me["id"]:
+            tmp = temp_password()
+            set_password(uid, tmp, True)
+            db.commit()
+            audit("password_reset", f"{user['username']}: temporary password")
+            flash(f"Temporary password for {user['full_name']}: {tmp} — share it privately. They choose their own when they sign in.", "ok")
+            return redirect(url_for("team_edit", uid=uid))
         elif action == "signout":
             end_sessions(uid)
             db.commit()
@@ -3845,7 +3868,7 @@ AUDIT_LABELS = {
     "ops_broadcast": "Ops: broadcast sent", "ops_guide_saved": "Ops: guide saved", "ops_guide_deleted": "Ops: guide deleted",
     "ops_settings_saved": "Ops: settings saved",
     "login": "Logged in", "login_failed": "Wrong password", "login_locked": "Blocked (too many tries)",
-    "logout": "Logged out", "transcript_downloaded": "Downloaded a call transcript", "setup_admin_created": "First Admin created", "password_changed": "Changed own password",
+    "logout": "Logged out", "transcript_downloaded": "Downloaded a call transcript", "setup_admin_created": "First Admin created", "password_changed": "Changed own password", "password_reset": "Gave a temporary password",
     "password_change_failed": "Wrong current password", "user_created": "Login created",
     "user_updated": "Login changed", "user_deleted": "Login deleted",
     "user_signed_out_everywhere": "Logged out everywhere", "training_marked_done": "Training marked done",

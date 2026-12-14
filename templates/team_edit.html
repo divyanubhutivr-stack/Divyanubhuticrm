@@ -15,6 +15,7 @@
       <label>Full name<input name="full_name" value="{{ u.full_name }}" required></label>
       <label>Login ID<input name="username" value="{{ u.username }}" required pattern="[A-Za-z0-9._\-]{3,40}" autocapitalize="none"></label>
       <label>New password <span class="muted">(leave empty to keep the current one)</span><input name="password" type="text" minlength="8" autocomplete="new-password" placeholder="8+ characters, not easy to guess"></label>
+      {% if u.id != me.id %}<label class="check small"><input type="checkbox" name="must_change" value="1" checked> They must choose their own password at next sign-in</label>{% endif %}
       <label>Mobile<input name="phone" value="{{ u.phone or '' }}" inputmode="tel"></label>
       {% if u.id != me.id %}
       <label>Category<select name="role">{% for r, label in choices.items() %}<option value="{{ r }}" {{ 'selected' if u.role == r }}>{{ label }}</option>{% endfor %}</select></label>
@@ -59,6 +60,14 @@
     </section>
     {% endif %}
 
+
+    {% if u.id != me.id %}
+    <section class="card">
+      <h2>Forgot their password?</h2>
+      <p class="small muted">Create an easy-to-read temporary password (like Ganga-4821-Diya). It works once: at sign-in they must choose their own. Their old password stops working and they are logged out everywhere.</p>
+      <form method="post" data-confirm="Create a temporary password for {{ u.full_name }}?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button name="action" value="temp_password" class="btn small primary">🔑 Create temporary password</button></form>
+    </section>
+    {% endif %}
     <section class="card">
       <h2>Lost phone or shared password?</h2>
       <p class="small muted">Log this person out on every phone and computer right now. They can log in again with their password (change it above if it may be known to someone else).</p>

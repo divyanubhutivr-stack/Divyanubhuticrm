@@ -47,6 +47,7 @@
       <label>Full name<input name="full_name" required placeholder="e.g. Pooja Sharma"></label>
       <label>Login ID<input name="username" required pattern="[A-Za-z0-9._\-]{3,40}" placeholder="e.g. pooja" autocapitalize="none"><span class="hint">Letters, numbers, dot, dash — no spaces.</span></label>
       <label>Password<input name="password" required minlength="8" type="text" autocomplete="new-password" placeholder="8+ characters, not easy to guess"></label>
+      <label class="check small"><input type="checkbox" name="must_change" value="1" checked> Ask them to choose their own password at first sign-in</label>
       <label>Mobile (optional)<input name="phone" inputmode="tel"></label>
       <span class="field-label">Category</span>
       <div class="role-pick">

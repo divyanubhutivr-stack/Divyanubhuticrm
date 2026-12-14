@@ -88,8 +88,14 @@
         </fieldset>
         {% endif %}
         <label>New password (leave empty to keep)<input name="password" minlength="8" type="text" autocomplete="new-password"></label>
+        {% if p.id != me.id %}<label class="check small"><input type="checkbox" name="must_change" value="1" checked> They must choose their own password at next sign-in</label>{% endif %}
         <button class="btn primary wide">Save</button>
       </form>
+      {% if p.id != me.id %}
+      <form method="post" class="top-gap" data-confirm="Create a temporary password for {{ p.full_name }}?">{{ o.csrf() }}
+        <button name="action" value="temp_password" class="btn small wide">🔑 Forgot password? Create a temporary one</button>
+      </form>
+      {% endif %}
     </section>
     {% endif %}
   </aside>

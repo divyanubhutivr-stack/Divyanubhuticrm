@@ -1448,11 +1448,11 @@ def people():
         if problem:
             flash(problem, "error")
             return redirect(url_for("ops.people"))
-        cur = db.execute("""INSERT INTO users (username, full_name, password_hash, role, phone, station_id, zone, created_at)
-                            VALUES (?,?,?,?,?,?,?,?)""",
+        cur = db.execute("""INSERT INTO users (username, full_name, password_hash, role, phone, station_id, zone,
+                            default_password, created_at) VALUES (?,?,?,?,?,?,?,?,?)""",
                          (username, name, core.generate_password_hash(password), role,
                           core.norm_phone(request.form.get("phone")), station_id if role == "staff" else None,
-                          zone if role == "supervisor" else None, core.now_str()))
+                          zone if role == "supervisor" else None, 1 if request.form.get("must_change") else 0, core.now_str()))
         db.commit()
         core.audit("user_created", f"{username} ({ROLE_LABELS[role]})")
         need = REQUIRED_DOCS.get(role)
@@ -1509,11 +1509,17 @@ def person(uid):
             db.execute("UPDATE users SET full_name=?, phone=?, station_id=?, zone=? WHERE id=?",
                        (name, phone, station_id if p["role"] == "staff" else None, zone, uid))
             if password:
-                db.execute("UPDATE users SET password_hash=? WHERE id=?", (core.generate_password_hash(password), uid))
-                core.end_sessions(uid)
+                core.set_password(uid, password, bool(request.form.get("must_change")) and uid != u["id"])
             db.commit()
             core.audit("user_updated", f"{p['username']}" + (": password" if password else ""))
             flash("Saved.", "ok")
+        elif action == "temp_password" and uid != u["id"]:
+            tmp = core.temp_password()
+            core.set_password(uid, tmp, True)
+            db.commit()
+            core.audit("password_reset", f"{p['username']}: temporary password")
+            flash(f"Temporary password for {p['full_name']}: {tmp} — share it privately. They choose their own when they sign in.", "ok")
+            return redirect(url_for("ops.person", uid=uid))
         elif action in ("in", "out"):
             db.execute("UPDATE users SET active=? WHERE id=?", (1 if action == "in" else 0, uid))
             if action == "out":

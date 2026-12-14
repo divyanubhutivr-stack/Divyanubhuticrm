@@ -145,7 +145,7 @@
   </nav>
   <div class="side-user">
     {{ ui.avatar(me.full_name) }}
-    <span><b>{{ me.full_name }}</b><small>{{ ROLES.get(me.role) or ROLE_LABELS.get(me.role) }} · {{ me.username }}{% if me.role in ('admin','bd_admin','ops_admin') %} · <a href="{{ url_for('account_password') }}">password</a>{% endif %} · <a href="{{ url_for('help_tours') }}">guides</a></small></span>
+    <span><b>{{ me.full_name }}</b><small>{{ ROLES.get(me.role) or ROLE_LABELS.get(me.role) }} · {{ me.username }} · <a href="{{ url_for('account_password') }}">password</a> · <a href="{{ url_for('help_tours') }}">guides</a></small></span>
     <form method="post" action="{{ url_for('logout') }}" class="logout-form"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="icon-btn" title="Log out" aria-label="Log out">{{ ui.icon('logout') }}</button></form>
   </div>
 </aside>

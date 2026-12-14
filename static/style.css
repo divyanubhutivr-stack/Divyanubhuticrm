@@ -1231,3 +1231,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .radio-row:has(input:checked) { border-color: var(--plum-2); background: var(--plum-soft); }
 .auth-locked { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--plum-2); background: var(--plum-soft); padding: 4px 10px; border-radius: 99px; margin-bottom: 12px; }
 @media (max-width: 900px) { .g-task { grid-template-columns: 1fr; } .row-2 { grid-template-columns: 1fr 1fr; } }
+
+/* password show/hide */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { padding-right: 64px; width: 100%; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--plum-2); font: inherit; font-size: 13px; font-weight: 700; padding: 8px 8px; cursor: pointer; border-radius: 8px; }
+.pw-eye:hover { background: var(--plum-soft); }
+.pw-caps { display: block; color: var(--amber); font-weight: 700; margin-top: 4px; }
+.pw-caps[hidden] { display: none; }

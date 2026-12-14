@@ -447,6 +447,25 @@
 
 /* ---------- shared handlers (no inline JavaScript — keeps the Content-Security-Policy strict) ---------- */
 (function () {
+  /* password boxes: show / hide button + Caps Lock warning */
+  Array.prototype.forEach.call(document.querySelectorAll('input[type=password]'), function (inp) {
+    var wrap = document.createElement('span'); wrap.className = 'pw-wrap';
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-eye';
+    b.setAttribute('aria-label', 'Show password'); b.setAttribute('aria-pressed', 'false'); b.textContent = 'Show';
+    b.addEventListener('click', function () {
+      var show = inp.type === 'password'; inp.type = show ? 'text' : 'password';
+      b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', show ? 'true' : 'false');
+      b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); inp.focus();
+    });
+    wrap.appendChild(b);
+    var caps = document.createElement('small'); caps.className = 'pw-caps'; caps.hidden = true; caps.setAttribute('role', 'status');
+    caps.textContent = 'Caps Lock is on'; wrap.parentNode.insertBefore(caps, wrap.nextSibling);
+    var chk = function (e) { if (e.getModifierState) caps.hidden = !e.getModifierState('CapsLock'); };
+    inp.addEventListener('keyup', chk); inp.addEventListener('keydown', chk);
+    inp.addEventListener('blur', function () { caps.hidden = true; });
+  });
+
   /* copy-to-clipboard buttons (department links) */
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-copy]'); if (!b) return;

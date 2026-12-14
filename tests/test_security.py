@@ -46,7 +46,7 @@ c.post("/team", data=dict(csrf=t, full_name="Caller One", username="caller1", pa
 m = app.test_client(); m.get("/login"); mt = tok(m)
 assert m.post("/login", data=dict(csrf=mt, username="caller1", password="Calling#Day77")).status_code == 302
 assert m.get("/").status_code == 200
-assert m.get("/account/password").status_code == 403       # members' passwords are set by Admin
+assert m.get("/account/password").status_code == 200       # everyone can change their own password
 assert m.get("/admin/security").status_code == 403
 with app.app_context():
     uid = crm.get_db().execute("SELECT id FROM users WHERE username='caller1'").fetchone()[0]
