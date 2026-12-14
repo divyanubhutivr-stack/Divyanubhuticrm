@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><span class="eyebrow">Super Admin</span><h1>My tasks</h1>
-  <p class="muted">Your own to-do list. Only you can see it. Tasks with a time remind you in the bell 30 minutes before.</p></div>
+  <p class="muted">Your own tasks, meetings and calls. Only you can see them. The bell reminds you 30 minutes before a task and an hour before a meeting or call.</p></div>
 </div>
 
 <div class="kpis">
@@ -17,7 +17,7 @@
 <div class="grid g-task">
 <section class="card" data-tour="task-list">
   <div class="tabs">
-    {% for key, label in [('open', 'Open'), ('today', 'Today & overdue'), ('done', 'Done'), ('all', 'All')] %}
+    {% for key, label in [('open', 'Open'), ('today', 'Today & overdue'), ('meetings', 'Meetings & calls'), ('done', 'Done'), ('all', 'All')] %}
     <a href="{{ url_for('admin_tasks', view=key, area=area or None) }}" class="{{ 'on' if view == key }}">{{ label }}</a>
     {% endfor %}
   </div>
@@ -35,7 +35,8 @@
         <button name="action" value="{{ 'todo' if t.status == 'done' else 'done' }}" class="tick" aria-label="{{ 'Mark as not done' if t.status == 'done' else 'Mark as done' }}: {{ t.title }}">{% if t.status == 'done' %}{{ ui.icon('check', 16) }}{% endif %}</button>
       </form>
       <div class="task-body">
-        <b>{{ t.title }}</b>
+        <b><span class="kind-ic" title="{{ KINDS[t.kind or 'task'] }}">{{ KIND_ICONS[t.kind or 'task'] }}</span> {{ t.title }}</b>
+        {% if t.with_whom or t.place %}<p class="small">{% if t.with_whom %}With {{ t.with_whom }}{% endif %}{% if t.with_whom and t.place %} · {% endif %}{% if t.place %}{% if t.place.startswith('http') %}<a href="{{ t.place }}" target="_blank" rel="noopener">Join link ↗</a>{% else %}📍 {{ t.place }}{% endif %}{% endif %}</p>{% endif %}
         {% if t.notes %}<p class="small muted pre">{{ t.notes }}</p>{% endif %}
         <div class="task-meta">
           {% if t.due_at %}<span class="chip tiny {{ 'red' if late else ('warn' if t.due_at < tomorrow and t.status != 'done' else '') }}">{{ ui.icon('clock', 11) }} {{ t.due_at|nicedt }}</span>{% endif %}
@@ -66,7 +67,13 @@
   <form method="post" action="{{ url_for('admin_task_update', tid=e.id) if e else url_for('admin_tasks', view=view) }}" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     {% if e %}<input type="hidden" name="action" value="save"><input type="hidden" name="view" value="{{ view }}">{% endif %}
-    <label>What needs to be done<input name="title" required maxlength="200" value="{{ e.title if e else '' }}" placeholder="e.g. Approve Jaipur station agreement"></label>
+    <span class="field-label">Type</span>
+    <div class="kind-pick">{% for k_, v in KINDS.items() %}<label><input type="radio" name="kind" value="{{ k_ }}" {{ 'checked' if (e.kind if e else 'task') == k_ }}><span>{{ KIND_ICONS[k_] }} {{ v }}</span></label>{% endfor %}</div>
+    <label>Title<input name="title" required maxlength="200" value="{{ e.title if e else '' }}" placeholder="e.g. Approve Jaipur station agreement"></label>
+    <div class="stack" data-show-if="kind=meeting|call">
+      <label>With whom<input name="with_whom" maxlength="200" value="{{ e.with_whom if e and e.with_whom else '' }}" placeholder="e.g. Mr. Desai, Science City"></label>
+      <label>Place or video link<input name="place" maxlength="300" value="{{ e.place if e and e.place else '' }}" placeholder="Office address, or a Google Meet / Zoom link"></label>
+    </div>
     <label>Notes (optional)<textarea name="notes" rows="3" maxlength="2000">{{ e.notes if e and e.notes else '' }}</textarea></label>
     <div class="row-2">
       <label>Due date<input type="date" name="due_date" value="{{ e.due_at[:10] if e and e.due_at else '' }}"></label>

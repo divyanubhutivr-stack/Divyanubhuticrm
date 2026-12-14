@@ -588,6 +588,14 @@ r = c_.post(f"/admin/tasks/{tid}", data=dict(action="done", csrf=c_.t)); ok(r.st
 with app.app_context():
     ok(crm.get_db().execute("SELECT status FROM admin_tasks WHERE id=?", (tid,)).fetchone()[0] == "done", "task marked done")
 ok(b"My tasks" in get(c_, "/admin").data, "tasks card on admin home")
+import datetime as _dt  # noqa: E402
+soon_ = crm.now() + _dt.timedelta(minutes=40)
+c_.post("/admin/tasks", data=dict(title="Meet Science City team", kind="meeting", with_whom="Mr. Desai", place="https://meet.google.com/abc",
+                                  due_date=soon_.strftime("%Y-%m-%d"), due_time=soon_.strftime("%H:%M"), csrf=c_.t))
+r = get(c_, "/admin/tasks?view=meetings")
+ok(b"Meet Science City team" in r.data and b"Join link" in r.data, "meeting listed with link")
+al = c_.get("/api/alerts").get_json() or {}
+ok(any("Meeting" in (p_.get("title") or "") for p_ in al.get("pop", [])), "meeting pop-up an hour ahead")
 
 # Google Sheet -> Super Admin tasks
 import sheets  # noqa: E402

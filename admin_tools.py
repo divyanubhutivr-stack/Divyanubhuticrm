@@ -15,6 +15,8 @@ LINK_COOKIE = "crm_team_link"
 PRIORITIES = {"high": "High", "normal": "Normal", "low": "Low"}
 AREAS = {"general": "General", "bd": "Business development", "ops": "Operations", "admin": "Admin / setup"}
 STATUSES = {"todo": "To do", "doing": "In progress", "done": "Done"}
+KINDS = {"task": "Task", "meeting": "Meeting", "call": "Call", "reminder": "Reminder"}
+KIND_ICONS = {"task": "✓", "meeting": "👥", "call": "📞", "reminder": "⏰"}
 LINK_TEAMS = ("ops", "bd")
 
 SCHEMA = """
@@ -159,9 +161,11 @@ def tasks_page():
         else:
             pr = request.form.get("priority") if request.form.get("priority") in PRIORITIES else "normal"
             area = request.form.get("area") if request.form.get("area") in AREAS else "general"
-            db.execute("""INSERT INTO admin_tasks (owner_id, title, notes, due_at, priority, area, created_at)
-                          VALUES (?,?,?,?,?,?,?)""",
-                       (me["id"], title, core.clean(request.form.get("notes"), 2000), _due(request.form), pr, area,
+            kind = request.form.get("kind") if request.form.get("kind") in KINDS else "task"
+            db.execute("""INSERT INTO admin_tasks (owner_id, title, notes, due_at, priority, area, kind, with_whom, place, created_at)
+                          VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                       (me["id"], title, core.clean(request.form.get("notes"), 2000), _due(request.form), pr, area, kind,
+                        core.clean(request.form.get("with_whom"), 200), core.clean(request.form.get("place"), 300),
                         core.now_str()))
             db.commit()
             flash("Task added.", "ok")
@@ -174,6 +178,8 @@ def tasks_page():
         where.append("status='done'")
     elif view == "today":
         where.append("status<>'done' AND due_at IS NOT NULL AND due_at < ?"); args.append(tomorrow)
+    elif view == "meetings":
+        where.append("kind IN ('meeting','call') AND status<>'done'")
     elif view == "all":
         pass
     else:
@@ -194,7 +200,8 @@ def tasks_page():
     if request.args.get("edit"):
         edit = _task_or_404(core.to_int(request.args.get("edit")))
     return render_template("admin_tasks.html", rows=rows, k=k, view=view, area=area, now_s=ns, today=today,
-                           tomorrow=tomorrow, edit=edit, PRIORITIES=PRIORITIES, AREAS=AREAS, STATUSES=STATUSES)
+                           tomorrow=tomorrow, edit=edit, PRIORITIES=PRIORITIES, AREAS=AREAS, STATUSES=STATUSES,
+                           KINDS=KINDS, KIND_ICONS=KIND_ICONS)
 
 
 def task_update(tid):
@@ -211,8 +218,11 @@ def task_update(tid):
         title = core.clean(request.form.get("title"), 200) or t["title"]
         pr = request.form.get("priority") if request.form.get("priority") in PRIORITIES else t["priority"]
         area = request.form.get("area") if request.form.get("area") in AREAS else t["area"]
-        db.execute("UPDATE admin_tasks SET title=?, notes=?, due_at=?, priority=?, area=?, updated_at=? WHERE id=?",
-                   (title, core.clean(request.form.get("notes"), 2000), _due(request.form), pr, area, core.now_str(), tid))
+        kind = request.form.get("kind") if request.form.get("kind") in KINDS else t["kind"]
+        db.execute("""UPDATE admin_tasks SET title=?, notes=?, due_at=?, priority=?, area=?, kind=?, with_whom=?, place=?,
+                      updated_at=? WHERE id=?""",
+                   (title, core.clean(request.form.get("notes"), 2000), _due(request.form), pr, area, kind,
+                    core.clean(request.form.get("with_whom"), 200), core.clean(request.form.get("place"), 300), core.now_str(), tid))
         flash("Task saved.", "ok")
     elif action == "snooze":
         base = datetime.strptime(max(t["due_at"] or core.now_str(), core.now_str()), "%Y-%m-%d %H:%M:%S")
@@ -241,11 +251,22 @@ def task_alerts(u, links, pop):
                           (u["id"], ns)).fetchone()[0]
         links.insert(0, dict(label=f"{n} task(s) due today" + (f" · {late} overdue" if late else ""), sub="my tasks",
                              url=url_for("admin_tasks", view="today"), hot=bool(late)))
-    soon = (core.now() + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
-    for t in db.execute("""SELECT id, title, due_at FROM admin_tasks WHERE owner_id=? AND status<>'done'
-                           AND due_at BETWEEN ? AND ? ORDER BY due_at LIMIT 3""", (u["id"], ns, soon)):
-        pop.append(dict(key=f"task{t['id']}-{t['due_at']}", title="⏰ Task due at " + t["due_at"][11:16],
-                        body=t["title"], url=url_for("admin_tasks", view="today")))
+    soon = (core.now() + timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M:%S")
+    half = (core.now() + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
+    for t in db.execute("""SELECT id, title, due_at, kind, with_whom, place FROM admin_tasks WHERE owner_id=? AND status<>'done'
+                           AND due_at BETWEEN ? AND ? ORDER BY due_at LIMIT 4""", (u["id"], ns, soon)):
+        meet = t["kind"] in ("meeting", "call")
+        if not meet and t["due_at"] > half:
+            continue           # plain tasks: 30 minutes ahead; meetings and calls: an hour ahead
+        what = {"meeting": "👥 Meeting", "call": "📞 Call"}.get(t["kind"], "⏰ Task due")
+        body = t["title"] + (f" · with {t['with_whom']}" if t["with_whom"] else "") + (f" · {t['place']}" if t["place"] else "")
+        pop.append(dict(key=f"task{t['id']}-{t['due_at']}", title=f"{what} at {t['due_at'][11:16]}", body=body,
+                        url=url_for("admin_tasks", view="meetings" if meet else "today")))
+    mt = db.execute("""SELECT COUNT(*) FROM admin_tasks WHERE owner_id=? AND status<>'done' AND kind IN ('meeting','call')
+                       AND due_at >= ? AND due_at < ?""", (u["id"], core.today_str(), core.add_days(1))).fetchone()[0]
+    if mt:
+        links.insert(0, dict(label=f"{mt} meeting(s) / call(s) today", sub="my schedule",
+                             url=url_for("admin_tasks", view="meetings"), hot=True))
 
 
 def task_summary(uid):
@@ -265,6 +286,10 @@ def register(app_module):
     with core.app.app_context():
         db = core.get_db()
         db.executescript(SCHEMA)
+        cols = {r[1] for r in db.execute("PRAGMA table_info(admin_tasks)")}
+        for c, ddl in (("kind", "TEXT NOT NULL DEFAULT 'task'"), ("with_whom", "TEXT"), ("place", "TEXT")):
+            if c not in cols:
+                db.execute(f"ALTER TABLE admin_tasks ADD COLUMN {c} {ddl}")
         db.commit()
     sa = core.super_admin_required
     core.app.add_url_rule("/admin/tasks", "admin_tasks", sa(tasks_page), methods=["GET", "POST"])
