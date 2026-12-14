@@ -1239,3 +1239,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .pw-eye:hover { background: var(--plum-soft); }
 .pw-caps { display: block; color: var(--amber); font-weight: 700; margin-top: 4px; }
 .pw-caps[hidden] { display: none; }
+.sheet-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+.sheet-item.off { opacity: .65; }
+.sheet-ic { background: #E5F4EC !important; color: #157347 !important; }
+.sheet-meta { margin: 8px 0; }
+.link-actions select { width: auto; min-width: 150px; padding-top: 6px; padding-bottom: 6px; }

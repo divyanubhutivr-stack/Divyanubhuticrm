@@ -4006,6 +4006,8 @@ import storage  # noqa: E402
 storage.register(__import__("sys").modules[__name__])
 import admin_tools  # noqa: E402
 admin_tools.register(__import__("sys").modules[__name__])
+import sheets  # noqa: E402
+sheets.register(__import__("sys").modules[__name__])
 
 
 if __name__ == "__main__":

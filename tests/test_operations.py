@@ -589,6 +589,18 @@ with app.app_context():
     ok(crm.get_db().execute("SELECT status FROM admin_tasks WHERE id=?", (tid,)).fetchone()[0] == "done", "task marked done")
 ok(b"My tasks" in get(c_, "/admin").data, "tasks card on admin home")
 
+# Google Sheet -> Super Admin tasks
+import sheets  # noqa: E402
+sheets.fetch_rows = lambda url: [["Task", "Notes", "Due date", "Time", "Priority", "Area"],
+                                 ["Call the Jaipur landlord", "rent", "20/12/2026", "11:00", "High", "Operations"],
+                                 ["Plan Diwali offer", "", "", "", "", ""]]
+r = c_.post("/sheets", data=dict(action="add", name="Owner tasks", url="https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit",
+                                 target="tasks", every_min="0", csrf=c_.t))
+with app.app_context():
+    t_ = crm.get_db().execute("SELECT due_at, priority, area FROM admin_tasks WHERE title='Call the Jaipur landlord'").fetchone()
+ok(t_ is not None and t_["due_at"] == "2026-12-20 11:00:00" and t_["priority"] == "high" and t_["area"] == "ops", "sheet rows became tasks")
+ok(b"My tasks (Super Admin)" not in get(bd, "/sheets").data, "bd admin can sync leads only")
+
 # department links
 r = c_.post("/admin/links", data=dict(action="create", team="bd", label="Callers", csrf=c_.t)); ok(r.status_code == 302, "link created")
 with app.app_context():

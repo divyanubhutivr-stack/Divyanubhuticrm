@@ -131,6 +131,7 @@
         <span class="nav-label">🛡️ Business dev. admin</span>
         <a href="{{ url_for('reports') }}" class="{{ 'on' if ep == 'reports' }}">{{ ui.icon('chart') }} Call reports</a>
         <a href="{{ url_for('import_leads') }}" class="{{ 'on' if ep == 'import_leads' }}">{{ ui.icon('upload') }} Import leads</a>
+        <a href="{{ url_for('sheets') }}" class="{{ 'on' if ep == 'sheets' }}">{{ ui.icon('list') }} Google Sheets</a>
         <a href="{{ url_for('team') }}" class="{{ 'on' if ep in ('team','team_edit') and me.role == 'bd_admin' }}">{{ ui.icon('users') }} Team &amp; logins</a>
         {% if me.role == 'bd_admin' %}<a href="{{ url_for('storage') }}" class="{{ 'on' if ep == 'storage' }}">{{ ui.icon('columns') }} Storage</a>{% endif %}
         <span class="nav-label">Tenders &amp; projects</span>

@@ -130,6 +130,28 @@ with app.app_context():
     row = crm.get_db().execute("SELECT recording, transcript FROM calls WHERE id=?", (rec_call,)).fetchone()
     assert row["recording"] is None and "namaste" in row["transcript"], dict(row)
 assert pooja.get(f"/calls/{rec_call}/transcript").status_code == 200
+# Google Sheets: connect, first sync adds new leads, second sync adds nothing, phones never doubled
+import sheets  # noqa: E402
+ROWS = [["Name", "Mobile", "City"], ["Sheet Lead One", "98765 11111", "Pune"], ["Sheet Lead Two", "9876522222", "Nashik"],
+        ["No Phone", "", "Goa"]]
+sheets.fetch_rows = lambda url: [list(r) for r in ROWS]
+assert pooja.get("/sheets").status_code == 403
+r = admin.post("/sheets", data=dict(csrf=atok, action="add", name="Website", url="https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit", target="leads", allot="even", every_min="60"))
+assert r.status_code == 302
+with app.app_context():
+    d = crm.get_db()
+    n1 = d.execute("SELECT COUNT(*) FROM leads WHERE phone IN ('9876511111','9876522222')").fetchone()[0]
+    owner = d.execute("SELECT stage1_owner_id FROM leads WHERE phone='9876511111'").fetchone()[0]
+    sid = d.execute("SELECT id FROM sheet_sources WHERE name='Website'").fetchone()[0]
+assert n1 == 2 and owner, (n1, owner)
+ROWS.append(["Sheet Lead Three", "9876533333", "Surat"])
+admin.post("/sheets", data=dict(csrf=atok, action="sync", sid=sid))
+admin.post("/sheets", data=dict(csrf=atok, action="sync", sid=sid))
+with app.app_context():
+    assert crm.get_db().execute("SELECT COUNT(*) FROM leads WHERE phone IN ('9876511111','9876522222','9876533333')").fetchone()[0] == 3
+r = admin.post("/sheets", data=dict(csrf=atok, action="add", name="Bad", url="https://example.com/x", target="leads"))
+with app.app_context():
+    assert crm.get_db().execute("SELECT COUNT(*) FROM sheet_sources WHERE name='Bad'").fetchone()[0] == 0
 
 r = pooja.post(f"/leads/{new_id}/call", data=dict(csrf=ptok, result="Connected")); assert r.status_code in (302, 403)
 with app.app_context():
