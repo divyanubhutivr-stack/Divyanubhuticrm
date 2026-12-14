@@ -35,6 +35,15 @@ Built with **Python + Flask + SQLite**: no licence fees and no per-user charges.
 
 **Lead journey:** Admin allots → First call → Qualify (temperature, budget, location, funds, VR, station) → Follow-ups and automatic retries → Transfer with a handover note → Admin assigns a closer → Meeting / visit / proposal → **Converted** → Payments → Centre setup checklist → Centre live 🎉
 
+## Newer tools
+
+- **Signing in:** login ID in any letter case, or the mobile number saved on the login. Show/hide password, Caps Lock warning, "Keep me signed in" (untick on shared computers). Everyone can change their own password; admins can create a one-time **temporary password** (e.g. `Ganga-4821-Diya`) that must be replaced at the next sign-in.
+- **Department links** (Super Admin): a private sign-in link per team; optional "links only" front page.
+- **My tasks** (Super Admin): tasks, meetings, calls and reminders with bell alerts (30 min before tasks, 1 hour before meetings).
+- **Google Sheets** (Business Dev. Admin / Super Admin): connect a sheet shared as "Anyone with the link: Viewer"; new rows become leads (optionally allotted automatically) or Super Admin tasks; auto-sync every 15 min to 24 h. Works with Google Forms.
+- **Hiring** (Super Admin, Operations Admin, Central team, Business Dev. Admin): open a job, share its public apply link, move candidates through Applied → Screening → Interview → Offer → Hired, interview reminders, ready-made WhatsApp messages, and **Hire** creates the CRM login with a temporary password and a welcome message.
+- **Storage** (admins): space used and left, and safe clean-up of old files.
+
 ## Main features
 
 - **Call console** on every lead: **▶ Start call** starts a timer, records audio from the microphone and writes a **live transcript with timestamps** (Hindi, English, Gujarati, Marathi). **■ Stop** saves everything with the call.

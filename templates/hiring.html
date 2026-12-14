@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Hiring{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Hiring</span><h1>Hiring</h1>
+  <p class="muted">Open a job, share its apply link (WhatsApp, Instagram, job sites), and every application lands here. Move people through the steps, set interviews with reminders, and press <b>Hire</b> to create their CRM login in one go.</p></div>
+</div>
+
+<div class="kpis">
+  {{ ui.kpi('New', counts.applied, 'applications to look at', 'brand' if counts.applied else '', None, 'inbox') }}
+  {{ ui.kpi('Interviews', counts.interview, 'scheduled', 'plum', None, 'clock') }}
+  {{ ui.kpi('Offers', counts.offer, 'waiting for a yes', '', None, 'check') }}
+  {{ ui.kpi('Hired', counts.hired, 'logins created', 'green', None, 'users') }}
+</div>
+
+<div class="grid g-task">
+<div>
+  {% if upcoming %}
+  <section class="card" data-tour="hire-interviews">
+    <div class="card-head"><h2>📅 Coming interviews</h2></div>
+    <ul class="hub-task-list">{% for c in upcoming %}
+      <li><span class="dot"></span><a href="{{ url_for('hiring_candidate', cid=c.id) }}"><b>{{ c.name }}</b></a><span class="small muted">{{ c.job_title }} · {{ c.interview_at|nicedt }}</span></li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
+  <section class="card" data-tour="hire-jobs">
+    <div class="card-head"><h2>Jobs</h2></div>
+    {% for j in jobs %}
+    <div class="job-item {{ 'off' if j.status != 'open' }}">
+      <div class="link-head">
+        <span class="team-ic sm {{ 't-' ~ j.team }}">{{ ui.icon('pin' if j.team == 'ops' else 'phone', 16) }}</span>
+        <div><a href="{{ url_for('hiring_job', jid=j.id) }}"><b>{{ j.title }}</b></a>
+          <div class="tiny muted">{{ JOB_ROLES[j.team][j.role] }}{% if j.location %} · {{ j.location }}{% endif %} · {{ j.openings }} opening{{ 's' if j.openings != 1 }}{% if j.status != 'open' %} · closed{% endif %}</div></div>
+      </div>
+      <div class="job-stats">
+        <a href="{{ url_for('hiring_job', jid=j.id, stage='applied') }}"><b class="{{ 'neg' if j.new }}">{{ j.new }}</b> new</a>
+        <a href="{{ url_for('hiring_job', jid=j.id, stage='interview') }}"><b>{{ j.interviews }}</b> interview</a>
+        <a href="{{ url_for('hiring_job', jid=j.id, stage='hired') }}"><b>{{ j.hired }}</b> hired</a>
+        <a href="{{ url_for('hiring_job', jid=j.id) }}"><b>{{ j.total }}</b> total</a>
+      </div>
+      {% if j.status == 'open' %}{% set link = base ~ url_for('job_apply', token=j.token) %}
+      <div class="link-url"><input readonly value="{{ link }}" aria-label="Apply link for {{ j.title }}" data-select-all>
+        <button type="button" class="btn small" data-copy="{{ link }}">Copy</button>
+        <a class="btn small wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ ('We are hiring: ' ~ j.title ~ ' at Divyanubhuti. Apply here: ' ~ link)|urlencode }}">Share</a></div>
+      {% endif %}
+    </div>
+    {% else %}<p class="empty">No jobs yet. Open your first job on the right.</p>{% endfor %}
+  </section>
+</div>
+
+<section class="card sticky" data-tour="hire-new">
+  <h2>Open a job</h2>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if teams|length > 1 %}
+    <label>Team<select name="team">{% for t in teams %}<option value="{{ t }}">{{ TEAMS[t].title }}</option>{% endfor %}</select></label>
+    {% else %}<input type="hidden" name="team" value="{{ teams[0] }}">{% endif %}
+    {% for t in teams %}
+    <label data-show-if="team={{ t }}">Role<select name="role">{% for k, v in JOB_ROLES[t].items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    {% endfor %}
+    <label>Job title<input name="title" maxlength="120" required placeholder="e.g. VR station sales staff – Pune"></label>
+    <div class="row-2">
+      <label>Location<input name="location" maxlength="120" placeholder="City"></label>
+      <label>Openings<input name="openings" type="number" min="1" max="99" value="1"></label>
+    </div>
+    {% if stations %}<label data-show-if="team=ops">Station (optional)<select name="station_id"><option value="">Not fixed yet</option>{% for s in stations %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>{% endif %}
+    <label>About the job<textarea name="description" rows="4" maxlength="3000" placeholder="What they will do, timings, salary range, who can apply"></textarea></label>
+    <button class="btn primary wide">Open job &amp; get apply link</button>
+  </form>
+</section>
+</div>
+{% endblock %}

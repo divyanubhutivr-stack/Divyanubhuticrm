@@ -1251,3 +1251,32 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .kind-pick input:checked + span { background: var(--plum); color: #fff; border-color: var(--plum); }
 .kind-pick input:focus-visible + span { outline: 3px solid #B8480E; outline-offset: 2px; }
 .kind-ic { font-size: 14px; }
+
+/* ===== Hiring ===== */
+.job-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+.job-item.off { opacity: .6; }
+.team-ic.sm.t-ops { background: #E8F0FD; color: #2F62C4; } .team-ic.sm.t-bd { background: #E5F4EC; color: #157347; }
+.job-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 2px; font-size: 13px; }
+.job-stats a { color: var(--muted); } .job-stats b { color: var(--plum); font-size: 15px; } .job-stats b.neg { color: var(--brand-dark); }
+.chip.st-applied { background: var(--brand-soft); color: #8A3A0C; } .chip.st-screening { background: #EEF2FB; color: #2F4D8C; }
+.chip.st-interview { background: var(--plum-soft); color: var(--plum); } .chip.st-offer { background: var(--amber-soft); color: #7A5A00; }
+.chip.st-hired { background: var(--green-soft); color: var(--green); } .chip.st-rejected { background: #F1EEF4; color: var(--muted); }
+.steps-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.wa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rating { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.rating label { margin: 0; cursor: pointer; } .rating input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rating span { display: inline-block; padding: 6px 10px; border: 1px solid var(--line); border-radius: 99px; font-weight: 700; font-size: 13px; }
+.rating input:checked + span { background: var(--amber-soft); border-color: #E7C24A; color: #7A5A00; }
+.rating input:focus-visible + span { outline: 3px solid #B8480E; outline-offset: 2px; }
+.hire-card { border: 1.5px solid #BFE3CF; background: #F6FCF8; } .hired-card { background: var(--green-soft); }
+.welcome-box { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 16px 0; }
+.welcome-box dt { color: var(--muted); font-size: 13px; } .welcome-box dd { margin: 0; word-break: break-all; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; letter-spacing: .02em; }
+.public-page .wrap { max-width: none; padding: 0; }
+.apply-wrap { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 32px 16px 48px; background: linear-gradient(180deg, #F6F0F9, #FCFAF8 40%); }
+.apply-brand img { width: 96px; height: auto; margin-bottom: 18px; }
+.apply-card { width: 100%; max-width: 560px; padding: 26px; }
+.apply-card h1 { font-size: 26px; }
+.apply-desc { color: var(--ink); background: var(--bg); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+@media (max-width: 640px) { .wa-grid { grid-template-columns: 1fr; } .apply-card { padding: 18px; } }

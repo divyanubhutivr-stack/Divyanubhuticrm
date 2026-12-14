@@ -825,6 +825,8 @@
       var on = want.indexOf(val) >= 0;
       b.hidden = !on;
       b.querySelectorAll('[data-required-if-shown]').forEach(function (x) { x.required = on; });
+      if (b.matches('select,input,textarea')) b.disabled = !on;
+      b.querySelectorAll('input,select,textarea').forEach(function (x) { x.disabled = !on; });   // hidden fields are not sent
     });
   }
   document.addEventListener('change', refresh);

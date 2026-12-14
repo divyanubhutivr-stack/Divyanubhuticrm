@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ job.title }} · Hiring{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('hiring') }}">← Hiring</a>
+<div class="page-head">
+  <div><span class="eyebrow">{{ JOB_ROLES[job.team][job.role] }}{% if job.location %} · {{ job.location }}{% endif %}</span><h1>{{ job.title }}</h1>
+  {% if job.description %}<p class="muted pre">{{ job.description }}</p>{% endif %}</div>
+  <form method="post" class="head-actions"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if job.status == 'open' %}<button class="btn" name="action" value="close" data-confirm="Close this job? The apply link stops taking applications.">Close job</button>
+    {% else %}<button class="btn" name="action" value="reopen">Reopen job</button>{% endif %}
+  </form>
+</div>
+
+{% if job.status == 'open' %}
+<section class="card">
+  <div class="card-head"><h2>Apply link</h2><span class="small muted">Anyone can apply with it: no login needed</span></div>
+  <div class="link-url"><input readonly value="{{ link }}" aria-label="Apply link" data-select-all>
+    <button type="button" class="btn small" data-copy="{{ link }}">Copy</button>
+    <a class="btn small wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ ('We are hiring: ' ~ job.title ~ ' at Divyanubhuti. Apply here: ' ~ link)|urlencode }}">Share on WhatsApp</a>
+    <a class="btn small ghost" href="{{ link }}" target="_blank" rel="noopener">Preview</a></div>
+</section>
+{% endif %}
+
+<div class="tabs pipe-tabs">
+  <a href="{{ url_for('hiring_job', jid=job.id) }}" class="{{ 'on' if not stage }}">All <span class="count">{{ counts.values()|sum }}</span></a>
+  {% for k, v in STAGES.items() %}<a href="{{ url_for('hiring_job', jid=job.id, stage=k) }}" class="{{ 'on' if stage == k }}">{{ v }} <span class="count">{{ counts[k] }}</span></a>{% endfor %}
+</div>
+
+<div class="grid g-task">
+<section class="card">
+  {% if rows %}
+  <table class="tbl">
+    <thead><tr><th>Candidate</th><th>Step</th><th>City</th><th>Applied</th><th></th></tr></thead>
+    <tbody>{% for c in rows %}
+      <tr><td class="td-main"><a href="{{ url_for('hiring_candidate', cid=c.id) }}"><b>{{ c.name }}</b></a><br><span class="small muted">{{ c.phone or '—' }}{% if c.rating %} · {{ '★' * c.rating }}{% endif %}</span></td>
+        <td><span class="chip tiny st-{{ c.stage }}">{{ STAGES[c.stage] }}</span>{% if c.stage == 'interview' and c.interview_at %}<div class="tiny muted">{{ c.interview_at|nicedt }}</div>{% endif %}</td>
+        <td class="small">{{ c.city or '—' }}</td>
+        <td class="small">{{ c.created_at|nicedate }}<div class="tiny muted">{{ c.source }}</div></td>
+        <td><a class="btn small" href="{{ url_for('hiring_candidate', cid=c.id) }}">Open</a></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="empty">No candidates {{ 'in this step' if stage else 'yet. Share the apply link, or add someone by hand →' }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Add a candidate by hand</h2>
+  <p class="small muted">For walk-ins, referrals or people who called.</p>
+  <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
+    <label>Name<input name="name" required maxlength="100"></label>
+    <label>Mobile<input name="phone" inputmode="tel" maxlength="20"></label>
+    <div class="row-2"><label>City<input name="city" maxlength="80"></label><label>Source<input name="source" maxlength="60" placeholder="Referral, walk-in…"></label></div>
+    <label>Experience<input name="experience" maxlength="300"></label>
+    <button class="btn primary wide">Add candidate</button>
+  </form>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Apply · {{ job.title }}{% endblock %}
+{% block bodyclass %}public-page{% endblock %}
+{% block content %}
+<div class="apply-wrap">
+  <div class="apply-brand"><img src="{{ asset('logo.png') }}" alt="Divyanubhuti" width="96" height="101"></div>
+  <section class="card apply-card">
+    {% if done %}
+      <h1>{{ 'You have already applied' if again else 'Application sent 🙏' }}</h1>
+      <p class="muted">Thank you for applying for <b>{{ job.title }}</b>. Our team will call or WhatsApp you on the number you gave.</p>
+    {% else %}
+      <span class="eyebrow">We are hiring{% if job.location %} · {{ job.location }}{% endif %}</span>
+      <h1>{{ job.title }}</h1>
+      {% if job.description %}<p class="pre apply-desc">{{ job.description }}</p>{% endif %}
+      {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+      {% set f = form or {} %}
+      <form method="post" enctype="multipart/form-data" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+        <label>Full name<input name="name" required maxlength="100" autocomplete="name" value="{{ f.get('name', '') }}"></label>
+        <label>Mobile number<input name="phone" required inputmode="tel" autocomplete="tel" maxlength="20" value="{{ f.get('phone', '') }}"></label>
+        <label>Email (optional)<input name="email" type="email" maxlength="150" autocomplete="email" value="{{ f.get('email', '') }}"></label>
+        <label>City<input name="city" maxlength="80" autocomplete="address-level2" value="{{ f.get('city', '') }}"></label>
+        <label>Work experience<input name="experience" maxlength="300" placeholder="e.g. 2 years in retail sales" value="{{ f.get('experience', '') }}"></label>
+        <label>Anything you want to tell us (optional)<textarea name="note" rows="3" maxlength="1500">{{ f.get('note', '') }}</textarea></label>
+        <label>Resume (optional: PDF, Word or photo)<input type="file" name="resume" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"></label>
+        <button class="btn primary wide big">Send application</button>
+      </form>
+      <p class="tiny muted">Your details are used only for this job application.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

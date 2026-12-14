@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Hired · {{ c.name }}{% endblock %}
+{% block content %}
+<div class="card narrow pad-l">
+  <span class="eyebrow">Hiring</span>
+  <h1>🎉 {{ c.name }} is hired</h1>
+  <p class="muted">Their CRM login is ready. Send them the welcome message now: the temporary password is shown only on this page.</p>
+  <dl class="welcome-box">
+    <dt>Sign-in link</dt><dd>{{ login_url }}</dd>
+    <dt>Login ID</dt><dd><b>{{ username }}</b></dd>
+    <dt>Temporary password</dt><dd><b class="mono">{{ tmp }}</b></dd>
+  </dl>
+  <div class="head-actions">
+    {% if wa %}<a class="btn primary wa" target="_blank" rel="noopener" href="{{ wa }}">Send welcome on WhatsApp</a>{% endif %}
+    <button type="button" class="btn" data-copy="{{ welcome }}">Copy message</button>
+    <a class="btn ghost" href="{{ url_for('hiring_candidate', cid=c.id) }}">Done</a>
+  </div>
+  {% if c.role in ('staff', 'franchise') %}<p class="small muted top-gap">Their login unlocks after their Aadhaar and signed agreement are uploaded (Operations → Agreements &amp; KYC).</p>{% endif %}
+</div>
+{% endblock %}

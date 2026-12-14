@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ c.name }} · Hiring{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('hiring_job', jid=c.job_id) }}">← {{ c.job_title }}</a>
+<section class="lead-hero">
+  <div class="lh-main lh-stack">
+    <span class="eyebrow">{{ c.job_title }} · applied {{ c.created_at|nicedate }} · {{ c.source }}</span>
+    <h1>{{ c.name }} <span class="chip st-{{ c.stage }}">{{ STAGES[c.stage] }}</span></h1>
+    <p class="muted">{{ c.phone or 'No phone' }}{% if c.email %} · {{ c.email }}{% endif %}{% if c.city %} · {{ c.city }}{% endif %}{% if c.rating %} · {{ '★' * c.rating }}{{ '☆' * (5 - c.rating) }}{% endif %}</p>
+    <div class="head-actions">
+      {% if c.phone %}<a class="btn primary" href="tel:{{ c.phone }}">{{ ui.icon('phone', 16) }} Call</a>{% endif %}
+      {% if c.resume %}<a class="btn" href="{{ url_for('hiring_resume', cid=c.id) }}" target="_blank" rel="noopener">{{ ui.icon('download', 16) }} Resume</a>{% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="grid g-task">
+<div>
+  {% if c.experience or c.note %}
+  <section class="card"><h2>About them</h2>
+    {% if c.experience %}<p><b>Experience:</b> {{ c.experience }}</p>{% endif %}
+    {% if c.note %}<p class="pre">{{ c.note }}</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if c.stage != 'hired' %}
+  <section class="card" data-tour="cand-steps">
+    <h2>Next step</h2>
+    <form method="post" class="steps-pick"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="stage">
+      {% for k, v in STAGES.items() if k != 'hired' %}<button class="btn small {{ 'primary' if c.stage == k else 'ghost' }}" name="stage" value="{{ k }}" {{ 'aria-pressed=true' if c.stage == k }}>{{ v }}</button>{% endfor %}
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>📅 Interview</h2>
+    {% if c.interview_at %}<p><b>{{ c.interview_at|nicedt }}</b>{% if c.interview_place %} · {{ c.interview_place }}{% endif %}</p>{% endif %}
+    <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="interview">
+      <div class="row-2"><label>Date<input type="date" name="date" required value="{{ c.interview_at[:10] if c.interview_at else '' }}"></label>
+        <label>Time<input type="time" name="time" required value="{{ c.interview_at[11:16] if c.interview_at else '11:00' }}"></label></div>
+      <label>Place or video link<input name="place" maxlength="300" value="{{ c.interview_place or '' }}" placeholder="Office address or Google Meet link"></label>
+      <button class="btn wide">{{ 'Change interview' if c.interview_at else 'Set interview' }}</button>
+    </form>
+    <p class="tiny muted">You get a reminder in the bell an hour before.</p>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>💬 Send on WhatsApp</h2>
+    <p class="small muted">Ready-made messages: tap one, check the text in WhatsApp and press send.</p>
+    {% if c.phone %}
+    <div class="wa-grid">
+      <a class="btn small wa" target="_blank" rel="noopener" href="{{ msgs.received }}">Application received</a>
+      <a class="btn small wa" target="_blank" rel="noopener" href="{{ msgs.interview }}">Interview invite</a>
+      <a class="btn small wa" target="_blank" rel="noopener" href="{{ msgs.offer }}">Offer</a>
+      <a class="btn small wa" target="_blank" rel="noopener" href="{{ msgs.rejected }}">Not selected</a>
+    </div>
+    {% else %}<p class="muted small">Add a phone number to send messages.</p>{% endif %}
+  </section>
+</div>
+
+<div>
+  {% if c.stage == 'hired' %}
+  <section class="card hired-card">
+    <h2>🎉 Hired</h2>
+    {% if hired_user %}<p>CRM login: <b>{{ hired_user.username }}</b>. {% if hired_user.role in OPS_ROLES %}<a href="{{ url_for('ops.person', uid=hired_user.id) }}">Open their profile →</a>{% else %}<a href="{{ url_for('team_edit', uid=hired_user.id) }}">Open their login →</a>{% endif %}</p>
+    <p class="small muted">Forgot the temporary password? Create a new one from their profile.</p>{% endif %}
+  </section>
+  {% elif c.stage == 'offer' or c.stage == 'interview' %}
+  <section class="card hire-card" data-tour="cand-hire">
+    <h2>✅ Hire &amp; create login</h2>
+    <p class="small muted">Creates their CRM login as <b>{{ JOB_ROLES[c.team][c.role] }}</b> with a temporary password, and gives you a WhatsApp welcome message with the sign-in link.</p>
+    <form method="post" class="stack" data-confirm="Hire {{ c.name }} and create their login?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="hire">
+      <label>Login ID<input name="username" required value="{{ suggested }}" pattern="[A-Za-z0-9._\-]{3,40}" autocapitalize="none"></label>
+      {% if c.role == 'staff' %}<label>Station<select name="station_id" required>{% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == c.station_id }}>{{ s.name }}</option>{% endfor %}</select></label>{% endif %}
+      <button class="btn primary wide">Hire &amp; create login</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Notes &amp; rating</h2>
+    <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="note">
+      <fieldset class="rating"><legend class="field-label">Rating</legend>{% for i in range(1, 6) %}<label><input type="radio" name="rating" value="{{ i }}" {{ 'checked' if c.rating == i }}><span>{{ i }}★</span></label>{% endfor %}</fieldset>
+      <textarea name="text" rows="3" maxlength="2000" placeholder="How did the call or interview go?" aria-label="Note"></textarea>
+      <button class="btn small">Save note</button>
+    </form>
+    <ul class="act-feed">{% for e in events %}
+      <li><span class="af-ic">•</span><div class="af-body"><span class="small">{{ e.text }}</span><div class="tiny muted">{{ e.full_name or 'Candidate' }} · {{ e.at|nicedt }}</div></div></li>
+    {% endfor %}</ul>
+  </section>
+  {% if me.role in ('admin', 'ops_admin', 'bd_admin') and c.stage != 'hired' %}
+  <form method="post" data-confirm="Delete {{ c.name }} and their resume?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost danger" name="action" value="delete">Delete candidate</button></form>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

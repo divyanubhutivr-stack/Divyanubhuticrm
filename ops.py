@@ -54,7 +54,7 @@ def full_backup_zip(db_path, data_dir, out_path):
         with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
             z.write(tmp_db, "crm.db")
             for folder in ("recordings", "sop", "meetings", "ops_docs", "ops_templates", "ops_payments",
-                           "ops_tickets", "ops_guides", "opp_files"):
+                           "ops_tickets", "ops_guides", "opp_files", "hiring"):
                 root = os.path.join(data_dir, folder)
                 for base, _dirs, files in os.walk(root):
                     for f in files:

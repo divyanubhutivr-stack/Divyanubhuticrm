@@ -46,6 +46,7 @@ CATEGORIES = [
     ("sop", "SOP & training files", "sop", "bd", "Calling SOP PDFs and videos"),
     ("imports", "Lead import files", "imports", "bd", "Excel / CSV / PDF lists being imported"),
     ("opp_files", "Opportunity files", "opp_files", "bd", "Tender documents, proposals, drawings"),
+    ("hiring", "Hiring resumes", "hiring", "admin", "Resumes sent with job applications"),
     ("ops_docs", "KYC & agreements", "ops_docs", "ops", "Aadhaar, PAN, signed agreements"),
     ("ops_payments", "Payment proofs", "ops_payments", "ops", "UPI / bank screenshots sent with payments"),
     ("ops_tickets", "Ticket photos", "ops_tickets", "ops", "Photos attached to station tickets"),

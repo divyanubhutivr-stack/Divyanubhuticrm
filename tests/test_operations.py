@@ -609,6 +609,46 @@ with app.app_context():
 ok(t_ is not None and t_["due_at"] == "2026-12-20 11:00:00" and t_["priority"] == "high" and t_["area"] == "ops", "sheet rows became tasks")
 ok(b"My tasks (Super Admin)" not in get(bd, "/sheets").data, "bd admin can sync leads only")
 
+# hiring: job -> public apply -> interview -> hire creates the login
+with app.app_context():
+    st_id = crm.get_db().execute("SELECT id FROM ops_stations ORDER BY id LIMIT 1").fetchone()[0]
+r = c_.post("/hiring", data=dict(team="ops", role="staff", title="Station sales staff - Pune", location="Pune",
+                                 station_id=st_id, openings="2", csrf=c_.t))
+ok(r.status_code == 302, "job opened")
+with app.app_context():
+    job = crm.get_db().execute("SELECT * FROM jobs WHERE title='Station sales staff - Pune'").fetchone()
+anon = app.test_client(); r = anon.get(f"/apply/{job['token']}")
+ok(r.status_code == 200 and b"Station sales staff" in r.data, "public apply page")
+with anon.session_transaction() as s_:
+    at_ = s_["csrf"]
+r = anon.post(f"/apply/{job['token']}", data=dict(name="Ravi Kumar", phone="98450 12345", city="Pune", experience="2 years retail", csrf=at_))
+ok(r.status_code == 200 and b"Application sent" in r.data, "application sent")
+r = anon.post(f"/apply/{job['token']}", data=dict(name="Ravi Kumar", phone="9845012345", csrf=at_))
+ok(b"already applied" in r.data, "duplicate application caught")
+r = anon.post(f"/apply/{job['token']}", data=dict(name="Bot", phone="9845099999", website="spam", csrf=at_))
+with app.app_context():
+    cands = crm.get_db().execute("SELECT * FROM candidates WHERE job_id=?", (job["id"],)).fetchall()
+ok(len(cands) == 1, "one real candidate (robot ignored)")
+cid_ = cands[0]["id"]
+ok(get(ch, "/hiring").status_code == 200 and b"Station sales staff" in get(ch, "/hiring").data, "central sees ops hiring")
+ok(bd.get(f"/hiring/candidates/{cid_}").status_code == 404, "bd admin cannot see ops candidates")
+ok(app.test_client().get("/hiring").status_code == 302, "hiring needs login")
+al = c_.get("/api/alerts").get_json() or {}
+ok(any("job application" in (l_.get("label") or "") for l_ in al.get("links", [])), "new application alert")
+c_.post(f"/hiring/candidates/{cid_}", data=dict(action="interview", date=crm.today_str(), time="23:30", place="Pune office", csrf=c_.t))
+r = c_.post(f"/hiring/candidates/{cid_}", data=dict(action="hire", username="ravik", station_id=st_id, csrf=c_.t))
+ok(r.status_code == 200 and b"is hired" in r.data and b"Temporary password" in r.data, "hire shows welcome")
+with app.app_context():
+    nu = crm.get_db().execute("SELECT * FROM users WHERE username='ravik'").fetchone()
+    cand = crm.get_db().execute("SELECT stage, hired_user_id FROM candidates WHERE id=?", (cid_,)).fetchone()
+ok(nu is not None and nu["role"] == "staff" and nu["station_id"] == st_id and nu["default_password"] == 1, "login created for hire")
+ok(cand["stage"] == "hired" and cand["hired_user_id"] == nu["id"], "candidate marked hired")
+r = c_.post(f"/hiring/candidates/{cid_}", data=dict(action="hire", username="ravik2", station_id=st_id, csrf=c_.t))
+with app.app_context():
+    ok(crm.get_db().execute("SELECT COUNT(*) FROM users WHERE username='ravik2'").fetchone()[0] == 0, "no second login for same hire")
+c_.post("/hiring/jobs/%d" % job["id"], data=dict(action="close", csrf=c_.t))
+ok(app.test_client().get(f"/apply/{job['token']}").status_code == 404, "closed job stops applications")
+
 # department links
 r = c_.post("/admin/links", data=dict(action="create", team="bd", label="Callers", csrf=c_.t)); ok(r.status_code == 302, "link created")
 with app.app_context():
