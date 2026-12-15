@@ -47,6 +47,7 @@ ROLES = {"admin": "Super Admin", "bd_admin": "Business Dev. Admin", "stage1": "F
          "stage3": "Field Meetings"}
 SALES_ROLES = ("stage1", "stage2", "stage3")
 SALES_ADMINS = ("admin", "bd_admin")     # run the Business development area (Super Admin + its own admin)
+RECORDING_MANAGERS = ("admin", "bd_admin", "ops_admin", "central")   # may switch call recording on / off per person
 TEAM_VIEWERS = SALES_ADMINS + ("stage2",)  # may watch what Category 1, 2 and 3 are doing (Category 2 read-only)
 # The three separate teams. The login page shows these first; a login only works on its own team's page.
 TEAMS = {
@@ -449,6 +450,8 @@ def init_db():
     user_cols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
     if "session_version" not in user_cols:
         db.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
+    if "can_record" not in user_cols:     # call recording + transcript is switched on per person by an admin
+        db.execute("ALTER TABLE users ADD COLUMN can_record INTEGER NOT NULL DEFAULT 0")
     for idx in ("CREATE INDEX IF NOT EXISTS idx_leads_s1 ON leads(stage1_owner_id, phase)",
                 "CREATE INDEX IF NOT EXISTS idx_leads_s2 ON leads(stage2_owner_id, phase)",
                 "CREATE INDEX IF NOT EXISTS idx_leads_phone ON leads(phone)",
@@ -645,6 +648,12 @@ def is_admin():
     """Runs the Business development area: the Super Admin or the Business Dev. Admin."""
     u = current_user()
     return bool(u) and u["role"] in SALES_ADMINS
+
+
+def can_record_calls(user):
+    """Super Admin always; everyone else only when an admin or the Central team has switched it on for them.
+    Without it, Start call runs the timer only and saves the start / end time (no audio, no transcript)."""
+    return bool(user) and (user["role"] == "admin" or bool(user["can_record"]))
 
 
 def is_super_admin():
@@ -930,6 +939,7 @@ def inject_globals():
         today=today_str(), now_s=now_str(), week_ago=add_days(-6), tomorrow=add_days(1),
         month_start=now().strftime("%Y-%m-01"), payment_status=payment_status, pct=pct,
         can_act=can_act, can_manage_money=can_manage_money, needs_training=needs_training,
+        RECORDING_MANAGERS=RECORDING_MANAGERS, can_record_calls=can_record_calls,
     )
 
 
@@ -2305,7 +2315,8 @@ def lead_detail(lead_id):
     return render_template("lead_detail.html", c=lead, timeline=timeline, payments=payments,
                            stats=stats, checklist=checklist, field=field, field_team=field_team_load(),
                            can_field=can_book_field(lead),
-                           stage1_team=team_members("stage1"), stage2_team=team_members("stage2"))
+                           stage1_team=team_members("stage1"), stage2_team=team_members("stage2"),
+                           rec_ok=can_record_calls(current_user()))
 
 
 # ==========================================================================
@@ -2548,6 +2559,7 @@ def lead_call(lead_id):
 
     if not can_act(lead):
         return fail("You can only view this lead.", 403)
+    rec_ok = can_record_calls(current_user())
     f = request.form
     db = get_db()
     me = current_user()
@@ -2638,9 +2650,9 @@ def lead_call(lead_id):
         (lead_id, me["id"], lead["phase"], result, attempt_no, fmt(ts - timedelta(seconds=duration)), duration,
          upd.get("temperature", lead["temperature"]), upd.get("budget", lead["budget"]), summary,
          lead["status"], status, next_at, next_type if next_at else None,
-         _clean_transcript(f.get("transcript")), tss))
+         _clean_transcript(f.get("transcript")) if rec_ok else None, tss))
     call_id = cur.lastrowid
-    rec = _save_recording(call_id, lead_id, request.files.get("audio"))
+    rec = _save_recording(call_id, lead_id, request.files.get("audio")) if rec_ok else None
     if rec:
         db.execute("UPDATE calls SET recording=? WHERE id=?", (rec, call_id))
 
@@ -3855,6 +3867,7 @@ def robots():
 # Admin: security log & backups
 # ==========================================================================
 AUDIT_LABELS = {
+    "recording_access": "Changed who can record calls", "admin_reset_from_server": "Super Admin login reset on the server",
     "login_wrong_team": "Login on the wrong team page",
     "opp_added": "Opportunity added", "opp_edited": "Opportunity edited", "opp_stage": "Opportunity stage changed",
     "opp_meeting": "Opportunity meeting saved", "opp_file": "Opportunity file uploaded",
@@ -3988,6 +4001,41 @@ def server_error(e):
                                 "If it keeps happening, tell your admin."), 500
 
 
+@app.route("/recording-access", methods=["GET", "POST"])
+@login_required
+def recording_access():
+    """Admins and the Central team choose who may record calls and get transcripts."""
+    me = current_user()
+    if me["role"] not in RECORDING_MANAGERS:
+        abort(403)
+    db = get_db()
+    people = db.execute("""SELECT id, full_name, username, role, can_record FROM users
+                           WHERE active=1 AND role IN ('stage1','stage2','stage3','bd_admin')
+                           ORDER BY CASE role WHEN 'bd_admin' THEN 0 WHEN 'stage1' THEN 1 WHEN 'stage2' THEN 2 ELSE 3 END,
+                                    full_name""").fetchall()
+    if request.method == "POST":
+        on = {int(x) for x in request.form.getlist("on") if x.isdigit()}
+        if request.form.get("all") == "1":
+            on = {p["id"] for p in people}
+        elif request.form.get("all") == "0":
+            on = set()
+        changed = []
+        for p in people:
+            want = 1 if p["id"] in on else 0
+            if want != p["can_record"]:
+                db.execute("UPDATE users SET can_record=? WHERE id=?", (want, p["id"]))
+                changed.append(("+" if want else "-") + p["username"])
+        db.commit()
+        if changed:
+            audit("recording_access", " ".join(changed)[:400])
+            flash(f"Saved. Changed for {len(changed)} {'person' if len(changed) == 1 else 'people'}.", "ok")
+        else:
+            flash("Nothing changed.", "ok")
+        return redirect(url_for("recording_access"))
+    return render_template("recording_access.html", people=people,
+                           on_count=sum(1 for p in people if p["can_record"]))
+
+
 def reset_super_admin_from_env():
     """Recovery: set the Super Admin's login ID and password from CRM_RESET_ADMIN_ID / CRM_RESET_ADMIN_PASSWORD.
     Applied once per value (a marker in the data folder), so a restart never undoes a later password change.
@@ -4031,6 +4079,7 @@ with app.app_context():
 operations.register(__import__("sys").modules[__name__])
 # Business opportunities: tenders, immersive domes / rooms, special requests (Admin + Central) - see opportunities.py
 opportunities.register(__import__("sys").modules[__name__])
+operations.CORE_OPEN.add("recording_access")   # Operations Admin and Central team reach it from Operations
 
 # Guided tours (arrows + notes on every screen for new logins) - see tours.py
 import tours  # noqa: E402

@@ -17,12 +17,13 @@
       <div><b>{{ s.name }}</b><div class="tiny muted">{{ targets[s.target] }}{% if s.target == 'leads' and s.batch %} · list “{{ s.batch }}”{% endif %} · {{ EVERY[s.every_min] }}{% if not s.active %} · paused{% endif %}</div></div>
       <span class="chip tiny {{ 'green' if (s.last_status or '').startswith('OK') else ('red' if s.last_status else '') }}">{{ s.last_status or 'Not synced yet' }}</span>
     </div>
-    <p class="tiny muted sheet-meta">{% if s.last_sync %}Last sync {{ s.last_sync|nicedt }} · {% endif %}{{ s.total_added }} added in total · <a href="{{ s.url }}" target="_blank" rel="noopener">Open sheet ↗</a></p>
+    <p class="tiny muted sheet-meta">{{ sheet_scope(s) }} · {% if s.last_sync %}Last sync {{ s.last_sync|nicedt }} · {% endif %}{{ s.total_added }} added in total · <a href="{{ s.url }}" target="_blank" rel="noopener">Open sheet ↗</a></p>
     <form method="post" class="link-actions">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="sid" value="{{ s.id }}">
       <button class="btn small primary" name="action" value="sync">⟳ Sync now</button>
       <select name="every_min" aria-label="How often">{% for k, v in EVERY.items() %}<option value="{{ k }}" {{ 'selected' if s.every_min == k }}>{{ v }}</option>{% endfor %}</select>
       <button class="btn small ghost" name="action" value="every">Save</button>
+      <a class="btn small ghost" href="{{ url_for('sheet_setup', sid=s.id) }}">⚙ Tabs, rows &amp; columns</a>
       {% if s.active %}<button class="btn small ghost" name="action" value="pause">Pause</button>{% else %}<button class="btn small ghost" name="action" value="resume">Resume</button>{% endif %}
       <button class="btn small ghost danger" name="action" value="delete" data-confirm="Disconnect this sheet? Leads and tasks already added stay.">Disconnect</button>
     </form>
@@ -33,31 +34,21 @@
 <div>
 <section class="card" data-tour="sheets-add">
   <h2>Connect a sheet</h2>
-  <form method="post" class="stack">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
+  <p class="small muted">Step 1 of 2. Next you choose which tabs, rows and columns to read and see a preview.</p>
+  <form method="get" action="{{ url_for('sheet_setup') }}" class="stack">
     <label>Sheet link<input name="url" required placeholder="https://docs.google.com/spreadsheets/d/…" inputmode="url" autocapitalize="none"></label>
     <label>Name<input name="name" maxlength="80" required placeholder="e.g. Website enquiries"></label>
     {% if targets|length > 1 %}
     <label>Add rows as<select name="target">{% for k, v in targets.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
     {% else %}<input type="hidden" name="target" value="leads">{% endif %}
-    <div class="stack" data-show-if="target=leads">
-      <label>List name for these leads (optional)<input name="batch" maxlength="80" placeholder="Same as the sheet name"></label>
-      <label>Allot new leads to<select name="allot">
-        <option value="none">Nobody: wait in “Waiting to allot”</option>
-        <option value="even">Share evenly between First Impression callers</option>
-        <option value="sheet">The caller named in the sheet’s “Owner” column</option>
-        {% for c in callers %}<option value="{{ c.id }}">{{ c.full_name }}</option>{% endfor %}
-      </select></label>
-    </div>
-    <label>Check for new rows<select name="every_min">{% for k, v in EVERY.items() %}<option value="{{ k }}" {{ 'selected' if k == 60 }}>{{ v }}</option>{% endfor %}</select></label>
-    <button class="btn primary wide">Connect &amp; sync now</button>
+    <button class="btn primary wide">Next: choose tabs &amp; rows →</button>
   </form>
 </section>
 <section class="card how-to-card">
   <h2>How to share the sheet</h2>
   <ol class="steps-list small">
     <li>In Google Sheets, click <b>Share</b> → under <b>General access</b> choose <b>Anyone with the link</b> → <b>Viewer</b> → <b>Copy link</b>.</li>
-    <li>Paste the link here. To use one tab of the sheet, open that tab first, then copy the link from the address bar.</li>
+    <li>Paste the link here. On the next screen tick the tabs you want (for example <i>Sheet 1 and Sheet 3, but not Sheet 2</i>), choose the heading row, the first and last row (or “to the last row”) and the columns, and check the preview.</li>
     <li><b>Leads:</b> the first row should have headings like <i>Name, Phone, City, State, Email, Source, Budget, Notes</i>. Only a phone number is required.</li>
     {% if 'tasks' in targets %}<li><b>Tasks:</b> headings <i>Task, Notes, Due date, Time, Priority, Area</i>.</li>{% endif %}
     <li>Works great with <b>Google Forms</b>: link the form to a sheet and every new form answer becomes a lead.</li>

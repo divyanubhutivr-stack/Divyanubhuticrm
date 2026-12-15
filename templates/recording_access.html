@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Call recording access{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="eyebrow">Admins &amp; Central team</span><h1>Call recording access</h1>
+  <p class="muted">Choose who may record their calls and get a live transcript. Everyone else gets the <b>timer only</b>: when they press <b>Start call</b> the CRM times the call and saves the start and end time, but nothing is recorded.</p></div>
+</div>
+
+<div class="grid g-task">
+<section class="card">
+  <div class="card-head"><h2>Business development team</h2><span class="small muted">{{ on_count }} of {{ people|length }} can record</span></div>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <ul class="rec-list">
+    {% for p in people %}
+      <li><label class="switch-row"><input type="checkbox" name="on" value="{{ p.id }}" {{ 'checked' if p.can_record }}>
+        <span class="grow"><b>{{ p.full_name }}</b><span class="tiny muted"> · {{ ROLES.get(p.role, p.role) }} · {{ p.username }}</span></span>
+        <span class="chip tiny {{ 'green' if p.can_record else '' }}">{{ 'Recording + transcript' if p.can_record else 'Timer only' }}</span></label></li>
+    {% else %}<li class="empty">No callers yet.</li>{% endfor %}
+    </ul>
+    {% if people %}
+    <div class="rec-actions">
+      <button class="btn primary">Save</button>
+      <button class="btn ghost" name="all" value="1" data-confirm="Let everyone record calls?">Allow everyone</button>
+      <button class="btn ghost" name="all" value="0" data-confirm="Switch recording off for everyone?">Timer only for everyone</button>
+    </div>
+    {% endif %}
+  </form>
+</section>
+<section class="card how-to-card">
+  <h2>Good to know</h2>
+  <ul class="steps-list small">
+    <li>The <b>Super Admin</b> can always record.</li>
+    <li>Recordings and transcripts already saved stay where they are, even if you switch a person off.</li>
+    <li>Every change here is written to the Security log.</li>
+    <li>Recording needs the microphone and works best in Chrome or Edge. Tell callers to say “this call is recorded for quality”.</li>
+  </ul>
+</section>
+</div>
+{% endblock %}

@@ -189,6 +189,8 @@
   var timerEl = $('[data-timer]', consoleBox), statusEl = $('[data-status]', consoleBox), trEl = $('[data-transcript]', consoleBox);
   var t0 = 0, tick = null, stream = null, rec = null, chunks = [], mime = '', audioBlob = null;
   var recog = null, wantRecog = false, segments = [], interimEl = null, recording = false;
+  var mayRecord = consoleBox.dataset.record === '1';   // an admin switches recording + transcript on per person
+  function clock(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
 
   function elapsed() { return Math.round((Date.now() - t0) / 1000); }
   function mmss(s) { return pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
@@ -244,6 +246,12 @@
     timerEl.textContent = '00:00';
     tick = setInterval(function () { timerEl.textContent = mmss(elapsed()); }, 500);
     recording = true;
+    if (!mayRecord) {   // timer + time stamps only: no microphone, no transcript
+      statusEl.textContent = 'Timer running · started ' + clock(new Date(t0));
+      var st = $('[data-stamps]', consoleBox);
+      if (st) st.textContent = 'Started at ' + clock(new Date(t0)) + '. Press Stop when the call ends.';
+      return;
+    }
     mime = pickMime();
     if (mime === null || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       statusEl.textContent = 'Timer running (this browser cannot record)';
@@ -276,6 +284,8 @@
     if (recog) { try { recog.stop(); } catch (e) { /* ignore */ } }
     form.elements.duration_sec.value = secs;
     $('[data-final-time]', consoleBox).textContent = mmss(secs);
+    var fs = $('[data-final-stamps]', consoleBox);
+    if (fs) fs.textContent = clock(new Date(t0)) + ' → ' + clock(new Date());
     live.hidden = true; done.hidden = false;
     var finish = function () {
       if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
@@ -364,7 +374,7 @@
     if (NOT_REACHED.indexOf(r) < 0 && CLOSES.indexOf(r) < 0 && val('status') !== '__lost' && !$('#next_date').value &&
         form.elements.mode.value === 'call' && !confirm('No next step is set, so no alert will remind you. Save anyway?')) return;
     var fd = new FormData(form);
-    fd.set('transcript', JSON.stringify(segments));
+    fd.set('transcript', mayRecord ? JSON.stringify(segments) : '');
     if (audioBlob) {
       var ext = /mp4/.test(audioBlob.type) ? 'm4a' : /ogg/.test(audioBlob.type) ? 'ogg' : 'webm';
       fd.append('audio', audioBlob, 'call.' + ext);

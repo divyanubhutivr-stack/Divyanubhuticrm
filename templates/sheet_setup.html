@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Google Sheet: tabs & rows{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="small" href="{{ url_for('sheets') }}">← Google Sheets</a>
+  <h1>{{ 'Change what is read' if src else 'Step 2: choose what to read' }}</h1>
+  <p class="muted">Pick the tabs, the heading row, the rows and the columns. Press <b>Update preview</b> to see exactly what the CRM will read: <span class="pv-key in">green rows are read</span>, <span class="pv-key head">the purple row is the headings</span>, <span class="pv-key out">grey is skipped</span>.</p></div>
+</div>
+
+<form method="post" class="grid g-task sheet-setup">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="url" value="{{ url }}">
+  {% if src %}<input type="hidden" name="sid" value="{{ src.id }}">{% endif %}
+
+  <div>
+  <section class="card">
+    <h2>1. Tabs</h2>
+    <p class="small muted">Tick every tab to read. Untick the ones to leave out.</p>
+    <div class="tab-picks">
+      {% for t in tabs_found %}
+      <label class="check-row"><input type="checkbox" name="tab" value="{{ t.gid }}" {{ 'checked' if t.gid in picked }}> {{ t.name }}</label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Rows</h2>
+    <div class="form-grid">
+      <label>Heading row
+        <select name="header_row">
+          <option value="-1" {{ 'selected' if st.header_row == -1 }}>Find it for me</option>
+          <option value="0" {{ 'selected' if st.header_row == 0 }}>No heading row</option>
+          {% for n in range(1, 21) %}<option value="{{ n }}" {{ 'selected' if st.header_row == n }}>Row {{ n }}</option>{% endfor %}
+          {% if st.header_row > 20 %}<option value="{{ st.header_row }}" selected>Row {{ st.header_row }}</option>{% endif %}
+        </select>
+        <span class="hint">The row with titles like Name, Phone, City.</span></label>
+      <label>Start from row<input type="number" name="first_row" min="1" inputmode="numeric" value="{{ st.first_row or '' }}" placeholder="Right after the headings"></label>
+      <label>Up to row<input type="number" name="last_row" min="1" inputmode="numeric" value="{{ st.last_row or '' }}" placeholder="The last row">
+        <span class="hint">Leave empty to read to the last row. New rows added later are picked up too.</span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Columns <span class="small muted">(optional)</span></h2>
+    <div class="form-grid">
+      <label>From column<input name="col_from" maxlength="2" value="{{ st.col_from }}" placeholder="A" autocapitalize="characters" class="col-in"></label>
+      <label>To column<input name="col_to" maxlength="2" value="{{ st.col_to }}" placeholder="Last" autocapitalize="characters" class="col-in"></label>
+    </div>
+    <p class="hint">Use the letters at the top of the sheet. Leave both empty to read every column.</p>
+  </section>
+
+  <section class="card">
+    <h2>4. Where the rows go</h2>
+    <div class="stack">
+      <label>Name<input name="name" maxlength="80" required value="{{ info.name }}" placeholder="e.g. Website enquiries"></label>
+      {% if targets|length > 1 %}
+      <label>Add rows as<select name="target">{% for k, v in targets.items() %}<option value="{{ k }}" {{ 'selected' if info.target == k }}>{{ v }}</option>{% endfor %}</select></label>
+      {% else %}<input type="hidden" name="target" value="leads">{% endif %}
+      <div class="stack" data-show-if="target=leads">
+        <label>List name for these leads (optional)<input name="batch" maxlength="80" value="{{ info.batch }}" placeholder="Same as the name"></label>
+        <label>Allot new leads to<select name="allot">
+          <option value="none">Nobody: wait in “Waiting to allot”</option>
+          <option value="even" {{ 'selected' if info.allot == 'even' }}>Share evenly between First Impression callers</option>
+          <option value="sheet" {{ 'selected' if info.allot == 'sheet' }}>The caller named in the sheet’s “Owner” column</option>
+          {% for c in callers %}<option value="{{ c.id }}" {{ 'selected' if info.allot == c.id|string }}>{{ c.full_name }}</option>{% endfor %}
+        </select></label>
+      </div>
+      <label>Check for new rows<select name="every_min">{% for k, v in EVERY.items() %}<option value="{{ k }}" {{ 'selected' if k == info.every_min }}>{{ v }}</option>{% endfor %}</select></label>
+    </div>
+  </section>
+  </div>
+
+  <div>
+  <section class="card">
+    <div class="card-head"><h2>Preview</h2><button class="btn small ghost" name="action" value="preview">⟳ Update preview</button></div>
+    {% for p in problems %}<p class="notice warn small">{{ p }}</p>{% endfor %}
+    {% for t in preview %}
+      <h3 class="pv-title">{{ t.name }}{% if not t.error %} <span class="small muted">· {{ t.count }} row{{ '' if t.count == 1 else 's' }} will be read (of {{ t.total }})</span>{% endif %}</h3>
+      {% if t.error %}<p class="notice error small">{{ t.error }}</p>{% else %}
+      <div class="table-wrap pv-wrap">
+        <table class="pv">
+          <thead><tr><th scope="col"><span class="sr-only">Row</span></th>{% for c in t.cols %}<th scope="col" class="{{ '' if c.on else 'out' }}">{{ c.letter }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for l in t.lines %}
+            <tr class="{{ l.kind }}"><th scope="row">{{ l.n }}</th>{% for v in l.cells %}<td class="{{ '' if t.cols[loop.index0].on else 'out' }}">{{ v }}</td>{% endfor %}</tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if t.more %}<p class="tiny muted">… and {{ t.more }} more row{{ '' if t.more == 1 else 's' }} below.</p>{% endif %}
+      {% endif %}
+    {% else %}<p class="empty">Tick a tab to see a preview.</p>{% endfor %}
+    {% if not preview|length < 6 %}<p class="tiny muted">Preview shows the first 6 ticked tabs; all ticked tabs are read.</p>{% endif %}
+  </section>
+  <div class="sticky-save">
+    <button class="btn primary wide" name="action" value="save">{{ 'Save & sync now' if src else 'Connect & sync now' }}</button>
+  </div>
+  </div>
+</form>
+{% endblock %}

@@ -599,7 +599,7 @@ ok(any("Meeting" in (p_.get("title") or "") for p_ in al.get("pop", [])), "meeti
 
 # Google Sheet -> Super Admin tasks
 import sheets  # noqa: E402
-sheets.fetch_rows = lambda url: [["Task", "Notes", "Due date", "Time", "Priority", "Area"],
+sheets.fetch_csv = lambda link: [["Task", "Notes", "Due date", "Time", "Priority", "Area"],
                                  ["Call the Jaipur landlord", "rent", "20/12/2026", "11:00", "High", "Operations"],
                                  ["Plan Diwali offer", "", "", "", "", ""]]
 r = c_.post("/sheets", data=dict(action="add", name="Owner tasks", url="https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit",

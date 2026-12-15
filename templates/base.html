@@ -29,7 +29,7 @@
 {% set sales_admin = me.role in ('admin','bd_admin') %}
 {% set lv = ops_level(me) %}
 {# Admin works in three separate areas; everyone else only ever sees their own team's area #}
-{% set admin_eps = ('admin_hub','admin_tasks','team_links','hiring','hiring_job','hiring_candidate','team','team_edit','security_log','backups','storage','ops.settings','account_password','help_tours') %}
+{% set admin_eps = ('admin_hub','admin_tasks','team_links','hiring','hiring_job','hiring_candidate','recording_access','team','team_edit','security_log','backups','storage','ops.settings','account_password','help_tours') %}
 {% set ws = ('admin' if ep in admin_eps else ('ops' if ep.startswith('ops.') and ep not in ('ops.opportunities','ops.opportunity','ops.opp_new','ops.opp_edit','ops.opp_meetings','ops.opp_meeting') else 'bd')) if me.role == 'admin' else ('ops' if opsrole else 'bd') %}
 <aside class="sidebar" id="sidebar">
   <a class="brand" href="{{ url_for('admin_hub') if me.role == 'admin' else url_for('home') }}">
@@ -52,6 +52,7 @@
       <a href="{{ url_for('team') }}" class="{{ 'on' if ep in ('team','team_edit') }}">{{ ui.icon('users') }} Business dev. team</a>
       <a href="{{ url_for('ops.people') }}">{{ ui.icon('users') }} Operations people</a>
       <a href="{{ url_for('team_links') }}" class="{{ 'on' if ep == 'team_links' }}">{{ ui.icon('arrow') }} Department links</a>
+      <a href="{{ url_for('recording_access') }}" class="{{ 'on' if ep == 'recording_access' }}">{{ ui.icon('mic') }} Call recording access</a>
       <a href="{{ url_for('hiring') }}" class="{{ 'on' if ep in ('hiring','hiring_job','hiring_candidate') }}">{{ ui.icon('users') }} Hiring</a>
       <span class="nav-label">Safety &amp; settings</span>
       <a href="{{ url_for('security_log') }}" class="{{ 'on' if ep == 'security_log' }}">{{ ui.icon('check') }} Security log</a>
@@ -89,6 +90,7 @@
       <a href="{{ url_for('ops.inventory') }}" class="{{ 'on' if ep == 'ops.inventory' }}">{{ ui.icon('list') }} Devices</a>
       <a href="{{ url_for('ops.reports') }}" class="{{ 'on' if ep == 'ops.reports' }}">{{ ui.icon('chart') }} Reports</a>
       {% if lv >= 4 %}<a href="{{ url_for('hiring') }}" class="{{ 'on' if ep in ('hiring','hiring_job','hiring_candidate') }}">{{ ui.icon('users') }} Hiring</a>{% endif %}
+      {% if me.role in RECORDING_MANAGERS %}<a href="{{ url_for('recording_access') }}" class="{{ 'on' if ep == 'recording_access' }}">{{ ui.icon('mic') }} Call recording access</a>{% endif %}
       {% if lv >= 5 %}<a href="{{ url_for('ops.settings') }}" class="{{ 'on' if ep == 'ops.settings' }}">{{ ui.icon('edit') }} Ops settings</a>
       <a href="{{ url_for('storage') }}" class="{{ 'on' if ep == 'storage' }}">{{ ui.icon('columns') }} Storage</a>{% endif %}
       {% if lv >= 4 %}
@@ -135,6 +137,7 @@
         <a href="{{ url_for('import_leads') }}" class="{{ 'on' if ep == 'import_leads' }}">{{ ui.icon('upload') }} Import leads</a>
         <a href="{{ url_for('sheets') }}" class="{{ 'on' if ep == 'sheets' }}">{{ ui.icon('list') }} Google Sheets</a>
         <a href="{{ url_for('team') }}" class="{{ 'on' if ep in ('team','team_edit') and me.role == 'bd_admin' }}">{{ ui.icon('users') }} Team &amp; logins</a>
+        {% if me.role == 'bd_admin' %}<a href="{{ url_for('recording_access') }}" class="{{ 'on' if ep == 'recording_access' }}">{{ ui.icon('mic') }} Call recording access</a>{% endif %}
         {% if me.role == 'bd_admin' %}<a href="{{ url_for('hiring') }}" class="{{ 'on' if ep in ('hiring','hiring_job','hiring_candidate') }}">{{ ui.icon('users') }} Hiring</a>
         <a href="{{ url_for('storage') }}" class="{{ 'on' if ep == 'storage' }}">{{ ui.icon('columns') }} Storage</a>{% endif %}
         <span class="nav-label">Tenders &amp; projects</span>

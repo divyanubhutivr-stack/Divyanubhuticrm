@@ -102,6 +102,12 @@ with app.app_context():
     row = crm.get_db().execute("SELECT * FROM leads WHERE id=?", (new_id,)).fetchone()
     assert row["call_count"] == 1 and row["retry_count"] == 1 and row["status"] == "Trying to reach", dict(row)
     print("after busy: next", row["next_action_at"], "now", crm.now_str())
+# call recording is off until an admin switches it on for the person
+assert pooja.get("/recording-access").status_code == 403
+r = admin.get("/recording-access"); assert r.status_code == 200 and b"Timer only" in r.data
+r = admin.post("/recording-access", data=dict(csrf=atok, on=[str(pid)])); assert r.status_code == 302
+with app.app_context():
+    assert crm.get_db().execute("SELECT can_record FROM users WHERE id=?", (pid,)).fetchone()[0] == 1
 audio = (io.BytesIO(b"\x1aE\xdf\xa3fakewebm"), "call.webm", "audio/webm")
 r = pooja.post(f"/leads/{new_id}/call", headers={"X-Requested-With": "fetch"}, content_type="multipart/form-data",
                data=dict(csrf=ptok, result="Connected", duration_sec="185", temperature="Premium", budget="5 Lakh+",
@@ -118,6 +124,22 @@ with app.app_context():
     assert call["recording"] and call["transcript"] and call["attempt_no"] == 2 and call["duration_sec"] == 185
     rec_call = call["id"]
 r = pooja.get(f"/recordings/{rec_call}"); assert r.status_code == 200, r.status_code
+# switched off again: the timer and times are saved, audio and transcript are ignored
+admin.post("/recording-access", data=dict(csrf=atok))
+admin.post("/leads/new", data=dict(csrf=atok, name="Timer Lead", phone="9999900077", city="Pune"))
+with app.app_context():
+    tl = crm.get_db().execute("SELECT id FROM leads WHERE phone='9999900077'").fetchone()[0]
+admin.post("/leads/assign", data=dict(csrf=atok, ids=[str(tl)], to=str(pid)))
+assert b'data-record="0"' in pooja.get(f"/leads/{tl}").data
+r = pooja.post(f"/leads/{tl}/call", headers={"X-Requested-With": "fetch"}, content_type="multipart/form-data",
+               data=dict(csrf=ptok, result="Connected", summary="timer only check", duration_sec="42", status="Follow-up",
+                         transcript=json.dumps([{"t": 1, "text": "secret"}]),
+                         audio=(io.BytesIO(b"\x1aE\xdf\xa3fakewebm"), "call.webm", "audio/webm")))
+assert r.status_code == 200 and r.json["ok"], r.data
+with app.app_context():
+    c2 = crm.get_db().execute("SELECT recording, transcript, duration_sec, started_at FROM calls WHERE lead_id=? ORDER BY id DESC", (tl,)).fetchone()
+    assert c2["duration_sec"] == 42 and c2["started_at"], dict(c2)
+    assert c2["recording"] is None and not c2["transcript"], dict(c2)
 r = pooja.get(f"/calls/{rec_call}/transcript"); assert r.status_code == 200 and b"namaste" in r.data
 r = pooja.get(f"/calls/{rec_call}/transcript?download=1"); assert b"namaste" in r.data and r.headers["Content-Disposition"].startswith("attachment")
 r = pooja.get("/transcripts?q=namaste"); assert r.status_code == 200 and b"namaste" in r.data
@@ -134,7 +156,7 @@ assert pooja.get(f"/calls/{rec_call}/transcript").status_code == 200
 import sheets  # noqa: E402
 ROWS = [["Name", "Mobile", "City"], ["Sheet Lead One", "98765 11111", "Pune"], ["Sheet Lead Two", "9876522222", "Nashik"],
         ["No Phone", "", "Goa"]]
-sheets.fetch_rows = lambda url: [list(r) for r in ROWS]
+sheets.fetch_csv = lambda link: [list(r) for r in ROWS]
 assert pooja.get("/sheets").status_code == 403
 r = admin.post("/sheets", data=dict(csrf=atok, action="add", name="Website", url="https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit", target="leads", allot="even", every_min="60"))
 assert r.status_code == 302
@@ -149,6 +171,30 @@ admin.post("/sheets", data=dict(csrf=atok, action="sync", sid=sid))
 admin.post("/sheets", data=dict(csrf=atok, action="sync", sid=sid))
 with app.app_context():
     assert crm.get_db().execute("SELECT COUNT(*) FROM leads WHERE phone IN ('9876511111','9876522222','9876533333')").fetchone()[0] == 3
+# choose tabs, heading row, rows and columns
+TABS = {"0": [["Old list"], ["x", "9000000001"]],
+        "7": [["Title row"], ["Junk", "Name", "Mobile", "City"], ["", "Tab Lead A", "9811100001", "Agra"],
+              ["", "Tab Lead B", "9811100002", "Kota"], ["", "Tab Lead C", "9811100003", "Ajmer"]],
+        "9": [["Name", "Mobile"], ["Tab Lead D", "9811100004"]]}
+sheets.list_tabs = lambda url: [dict(gid="0", name="Sheet1"), dict(gid="7", name="Leads Dec"), dict(gid="9", name="Sheet3")]
+sheets.fetch_csv = lambda link: [list(r) for r in TABS[link.rsplit("gid=", 1)[1]]]
+U = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=7"
+r = admin.get("/sheets/setup", query_string=dict(url=U, name="Dec")); assert r.status_code == 200 and b"Leads Dec" in r.data
+r = admin.post("/sheets/setup", data=dict(csrf=atok, action="preview", url=U, name="Dec", tab=["7", "9"], header_row="2",
+                                          first_row="3", last_row="4", col_from="B", col_to="D", target="leads"))
+assert r.status_code == 200 and b"2 rows will be read" in r.data, r.data[:300]
+r = admin.post("/sheets/setup", data=dict(csrf=atok, action="save", url=U, name="Dec", tab=["7"], header_row="2",
+                                          first_row="3", last_row="4", col_from="B", col_to="D", target="leads", every_min="0"))
+assert r.status_code == 302
+with app.app_context():
+    got = {r_[0] for r_ in crm.get_db().execute("SELECT phone FROM leads WHERE phone LIKE '98111%'")}
+    sid2 = crm.get_db().execute("SELECT id FROM sheet_sources WHERE name='Dec'").fetchone()[0]
+assert got == {"9811100001", "9811100002"}, got          # row 5 is past the last row, tab Sheet3 not ticked
+r = admin.post("/sheets/setup", data=dict(csrf=atok, action="save", sid=sid2, url=U, name="Dec", tab=["7", "9"], header_row="2",
+                                          first_row="", last_row="", col_from="B", col_to="", target="leads", every_min="0"))
+with app.app_context():
+    got = {r_[0] for r_ in crm.get_db().execute("SELECT phone FROM leads WHERE phone LIKE '98111%'")}
+assert got == {"9811100001", "9811100002", "9811100003"}, got   # Sheet3 has headings in row 1, so row 2 is a heading there
 r = admin.post("/sheets", data=dict(csrf=atok, action="add", name="Bad", url="https://example.com/x", target="leads"))
 with app.app_context():
     assert crm.get_db().execute("SELECT COUNT(*) FROM sheet_sources WHERE name='Bad'").fetchone()[0] == 0

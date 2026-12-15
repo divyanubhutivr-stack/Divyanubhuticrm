@@ -78,20 +78,20 @@
 <div>
   {% if act %}
   {# ===================== CALL CONSOLE ===================== #}
-  <section class="card console" id="call-console" data-lead="{{ c.id }}" data-phone="{{ c.phone }}">
+  <section class="card console" id="call-console" data-lead="{{ c.id }}" data-phone="{{ c.phone }}" data-record="{{ 1 if rec_ok else 0 }}">
     <div class="console-idle">
       <div>
         <h2>📞 Call {{ c.name.split(' ')[0] }}</h2>
-        <p class="muted small">This will be call <b>#{{ c.call_count + 1 }}</b>. Press start when you dial — the timer, recording and live transcript start together.</p>
+        <p class="muted small">This will be call <b>#{{ c.call_count + 1 }}</b>. {% if rec_ok %}Press start when you dial — the timer, recording and live transcript start together.{% else %}Press start when you dial — the timer starts and the call's start and end time are saved.{% endif %}</p>
       </div>
       <div class="console-btns">
         <button class="btn start" type="button" data-call-start>{{ ui.icon('mic', 18) }} Start call</button>
-        <select id="speech-lang" title="Transcript language">
+        {% if rec_ok %}<select id="speech-lang" title="Transcript language" aria-label="Transcript language">
           <option value="hi-IN">Transcript: Hindi</option>
           <option value="en-IN">Transcript: English (India)</option>
           <option value="gu-IN">Transcript: Gujarati</option>
           <option value="mr-IN">Transcript: Marathi</option>
-        </select>
+        </select>{% endif %}
       </div>
       <div class="console-quick">
         <span class="muted small">Didn't connect?</span>
@@ -106,14 +106,15 @@
     </div>
     <div class="console-live" hidden>
       <div class="live-top">
-        <span class="rec-dot"></span><span class="live-status" data-status>Recording…</span>
+        <span class="rec-dot{{ '' if rec_ok else ' timer-only' }}"></span><span class="live-status" data-status>{{ 'Recording…' if rec_ok else 'Timer running' }}</span>
         <span class="timer" data-timer>00:00</span>
         <button class="btn stop" type="button" data-call-stop>■ Stop</button>
       </div>
-      <div class="transcript-live" data-transcript><p class="muted small">Live transcript will appear here (Chrome / Edge).</p></div>
+      {% if rec_ok %}<div class="transcript-live" data-transcript><p class="muted small">Live transcript will appear here (Chrome / Edge).</p></div>
+      {% else %}<p class="small muted call-stamps" data-stamps></p>{% endif %}
     </div>
     <div class="console-done" hidden>
-      <div class="live-top"><b>Call ended · <span data-final-time></span></b><span class="grow"></span><audio controls data-preview></audio></div>
+      <div class="live-top"><b>Call ended · <span data-final-time></span></b> <span class="small muted" data-final-stamps></span><span class="grow"></span><audio controls data-preview></audio></div>
     </div>
   </section>
 
@@ -329,7 +330,8 @@
         <div class="tl-body">
           <div class="tl-head">
             <b>{% if h.result == 'Note' %}Note{% else %}Call #{{ h.attempt_no or '?' }} · {{ h.result }}{% endif %}</b>
-            {% if h.duration_sec %}<span class="chip tiny">{{ ui.icon('clock', 11) }} {{ h.duration_sec|dur }}</span>{% endif %}
+            {% if h.duration_sec %}<span class="chip tiny">{{ ui.icon('clock', 11) }} {{ h.duration_sec|dur }}</span>
+            {% if h.started_at %}<span class="chip tiny" title="Call start and end time">{{ h.started_at[11:19] }} → {{ h.created_at[11:19] }}</span>{% endif %}{% endif %}
             {% if h.status_after and h.status_after != h.status_before %}<span class="chip tiny plum">{{ h.status_before }} → {{ h.status_after }}</span>{% endif %}
             {% if h.temperature %}{{ ui.temp_chip(h.temperature) }}{% endif %}
             <span class="grow"></span>

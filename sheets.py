@@ -11,10 +11,12 @@ How it works
 import csv
 import hashlib
 import io
+import json
 import re
 import threading
 import time
 import urllib.request
+import html as _html
 from datetime import datetime
 
 from flask import abort, flash, redirect, render_template, request, url_for
@@ -64,8 +66,71 @@ def csv_url(url):
     raise ValueError("Paste a Google Sheets link (it starts with https://docs.google.com/spreadsheets/).")
 
 
-def fetch_rows(url):
-    req = urllib.request.Request(csv_url(url), headers={"User-Agent": "DivyanubhutiCRM/1.0"})
+def _sheet_id(url):
+    """('pub', id) for a "Publish to web" link, ('doc', id) for a normal link; ValueError otherwise."""
+    url = (url or "").strip()
+    m = re.match(r"^https://docs\.google\.com/spreadsheets/d/e/([A-Za-z0-9_-]+)/", url)
+    if m:
+        return "pub", m.group(1)
+    m = re.match(r"^https://docs\.google\.com/spreadsheets/d/([A-Za-z0-9_-]{20,})", url)
+    if m:
+        return "doc", m.group(1)
+    raise ValueError("Paste a Google Sheets link (it starts with https://docs.google.com/spreadsheets/).")
+
+
+def tab_csv_url(url, gid):
+    kind, sid = _sheet_id(url)
+    if kind == "pub":
+        return f"https://docs.google.com/spreadsheets/d/e/{sid}/pub?output=csv&gid={int(gid)}"
+    return f"https://docs.google.com/spreadsheets/d/{sid}/export?format=csv&gid={int(gid)}"
+
+
+def url_gid(url):
+    m = re.search(r"[#&?]gid=(\d+)", url or "")
+    return m.group(1) if m else None
+
+
+def _unjs(text):
+    """Undo JavaScript string escapes (\\x27, \\u0026 ...) without breaking Hindi or other UTF-8 text."""
+    def one(m):
+        if m.group(1):
+            return chr(int(m.group(1), 16))
+        if m.group(2):
+            return chr(int(m.group(2), 16))
+        return m.group(3)
+    return re.sub(r"\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})|\\(.)", one, text)
+
+
+def list_tabs(url):
+    """The sheet's tabs as [{'gid': '0', 'name': 'Sheet1'}, ...]. Empty list if Google does not say."""
+    kind, sid = _sheet_id(url)
+    page = (f"https://docs.google.com/spreadsheets/d/e/{sid}/pubhtml" if kind == "pub"
+            else f"https://docs.google.com/spreadsheets/d/{sid}/htmlview")
+    req = urllib.request.Request(page, headers={"User-Agent": "Mozilla/5.0 (DivyanubhutiCRM)"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            final = r.geturl()
+            body = r.read(8 * 1024 * 1024).decode("utf-8", errors="replace")
+    except Exception as e:
+        raise ValueError("Could not open the sheet. Share it as “Anyone with the link: Viewer” and try again.") from e
+    if "accounts.google.com" in final:
+        raise ValueError("The sheet is private. In Google Sheets: Share → General access → “Anyone with the link” → Viewer.")
+    tabs, seen = [], set()
+    for name, gid in re.findall(r'\{name:\s*"((?:[^"\\]|\\.)*)",\s*pageUrl:\s*"(?:[^"\\]|\\.)*",\s*gid:\s*"(\d+)"', body):
+        if gid not in seen:
+            seen.add(gid)
+            tabs.append(dict(gid=gid, name=_unjs(name)[:100]))
+    if not tabs:   # "Publish to web" page
+        for gid, name in re.findall(r'id="sheet-button-(\d+)"[^>]*>\s*<a[^>]*>([^<]+)</a>', body):
+            if gid not in seen:
+                seen.add(gid)
+                tabs.append(dict(gid=gid, name=_html.unescape(name).strip()[:100]))
+    return tabs[:60]
+
+
+def fetch_csv(csv_link):
+    """All rows of one tab, blank rows kept, so list index + 1 is the row number in the sheet."""
+    req = urllib.request.Request(csv_link, headers={"User-Agent": "DivyanubhutiCRM/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=25) as r:
             final = r.geturl()
@@ -77,8 +142,71 @@ def fetch_rows(url):
     if "accounts.google.com" in final or body[:200].lstrip().lower().startswith(b"<!doctype html") or b"<html" in body[:300].lower():
         raise ValueError("The sheet is private. In Google Sheets: Share → General access → “Anyone with the link” → Viewer.")
     text = body.decode("utf-8-sig", errors="replace")
-    rows = [[c.strip() for c in row] for row in csv.reader(io.StringIO(text))]
+    return [[c.strip() for c in row] for row in csv.reader(io.StringIO(text))]
+
+
+def fetch_rows(url):
+    rows = fetch_csv(csv_url(url))
     return [r for r in rows if any(c for c in r)]
+
+
+# --------------------------------------------------------------------------
+# which tabs / rows / columns
+# --------------------------------------------------------------------------
+def col_index(letters):
+    """'A' -> 0, 'AB' -> 27; None for blank or bad."""
+    letters = (letters or "").strip().upper()
+    if not re.fullmatch(r"[A-Z]{1,2}", letters):
+        return None
+    n = 0
+    for ch in letters:
+        n = n * 26 + (ord(ch) - 64)
+    return n - 1
+
+
+def col_letter(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def settings_of(src):
+    """Settings of a saved sheet with defaults for sheets connected before these options existed."""
+    keys = src.keys() if hasattr(src, "keys") else src
+    get = lambda k, d: (src[k] if k in keys and src[k] is not None else d)
+    try:
+        tabs = json.loads(get("tabs", "") or "[]")
+    except ValueError:
+        tabs = []
+    return dict(tabs=tabs, header_row=int(get("header_row", -1)), first_row=int(get("first_row", 0)),
+                last_row=int(get("last_row", 0)), col_from=get("col_from", "") or "", col_to=get("col_to", "") or "")
+
+
+def select_rows(rows, st):
+    """Apply header row / first row / last row / columns. Returns (header or None, data rows without blanks).
+    header_row: -1 = find it automatically (old behaviour), 0 = no heading row, n = row n."""
+    c0 = col_index(st["col_from"]) or 0
+    c1 = col_index(st["col_to"])
+    cut = lambda r: r[c0:(c1 + 1) if c1 is not None else None]
+    h = st["header_row"]
+    if h == -1:
+        data = [cut(r) for r in rows if any(c for c in r)]
+        return "auto", data
+    header = cut(rows[h - 1]) if 0 < h <= len(rows) else None
+    first = max(st["first_row"] or (h + 1 if h > 0 else 1), h + 1 if h > 0 else 1)
+    last = st["last_row"] or len(rows)
+    data = [cut(r) for r in rows[first - 1:last]]
+    return header, [r for r in data if any(c for c in r)]
+
+
+def tab_links(src_url, st):
+    """[(label, csv link)] for every tab this sheet should read."""
+    if st["tabs"]:
+        return [(t["name"], tab_csv_url(src_url, t["gid"])) for t in st["tabs"]]
+    return [("", csv_url(src_url))]
 
 
 # --------------------------------------------------------------------------
@@ -92,10 +220,11 @@ def _seen(db, sid):
     return {r[0] for r in db.execute("SELECT row_key FROM sheet_rows WHERE source_id=?", (sid,))}
 
 
-def _sync_leads(db, src, rows):
+def _sync_leads(db, src, rows, has_header=None):
     width = max(len(r) for r in rows)
     rows = [r + [""] * (width - len(r)) for r in rows][:20000]
-    has_header = bool(core._map_headers(rows[0])) and not any(core._is_phone(c) for c in rows[0])
+    if has_header is None:
+        has_header = bool(core._map_headers(rows[0])) and not any(core._is_phone(c) for c in rows[0])
     mapping = core._map_headers(rows[0]) if has_header else {}
     mapping = core._infer_mapping(rows[1:] if has_header else rows, mapping)
     if "phone" not in mapping:
@@ -192,11 +321,30 @@ def sync(src_id):
     if src is None:
         return 0, "Not found"
     try:
-        rows = fetch_rows(src["url"])
-        if not rows:
-            raise ValueError("The sheet is empty.")
-        added = _sync_leads(db, src, rows) if src["target"] == "leads" else _sync_tasks(db, src, rows)
-        msg = f"OK · {added} new" if added else "OK · nothing new"
+        st = settings_of(src)
+        added, notes = 0, []
+        for label, link in tab_links(src["url"], st):
+            header, data = select_rows(fetch_csv(link), st)
+            where = f"Tab “{label}”: " if label else ""
+            if header == "auto":
+                rows, has_header = data, None
+            else:
+                rows, has_header = ([header] if header else []) + data, bool(header)
+            if not data:
+                notes.append(f"{where}no rows in the chosen range")
+                continue
+            try:
+                if src["target"] == "leads":
+                    added += _sync_leads(db, src, rows, has_header)
+                else:
+                    if has_header is False:
+                        raise ValueError("Tasks need a heading row (Task, Notes, Due date …).")
+                    added += _sync_tasks(db, src, rows)
+            except ValueError as e:
+                if len(st["tabs"]) <= 1:
+                    raise
+                notes.append(where + str(e))
+        msg = (f"OK · {added} new" if added else "OK · nothing new") + (" · " + "; ".join(notes) if notes else "")
     except ValueError as e:
         added, msg = 0, str(e)
     except Exception:
@@ -233,6 +381,139 @@ def maybe_auto_sync():
         finally:
             core.ops.release_lock(lock)
     threading.Thread(target=run, daemon=True).start()
+
+
+# --------------------------------------------------------------------------
+# setup page: choose tabs, heading row, rows and columns, with a preview
+# --------------------------------------------------------------------------
+PREVIEW_ROWS = 12
+
+
+def _form_settings(f, tabs_found):
+    by_gid = {t["gid"]: t for t in tabs_found}
+    picked = [by_gid[g] for g in f.getlist("tab") if g in by_gid]
+    hr = core.to_int(f.get("header_row"), 1)
+    st = dict(tabs=picked, header_row=hr if -1 <= hr <= 100000 else 1,
+              first_row=max(core.to_int(f.get("first_row")), 0), last_row=max(core.to_int(f.get("last_row")), 0),
+              col_from=(f.get("col_from") or "").strip().upper()[:2], col_to=(f.get("col_to") or "").strip().upper()[:2])
+    for k in ("col_from", "col_to"):
+        if st[k] and col_index(st[k]) is None:
+            st[k] = ""
+    return st
+
+
+def _problems(st):
+    out = []
+    if st["last_row"] and st["last_row"] < max(st["first_row"], 1):
+        out.append("The last row is before the first row.")
+    if st["header_row"] > 0 and st["first_row"] and st["first_row"] <= st["header_row"]:
+        out.append(f"Data starts after the heading row, so it will start at row {st['header_row'] + 1}.")
+    a, b = col_index(st["col_from"]), col_index(st["col_to"])
+    if a is not None and b is not None and b < a:
+        out.append("The last column is before the first column.")
+    return out
+
+
+def _preview(url, st, tabs_found):
+    """For each chosen tab (or the link's tab): first rows with what will be read marked."""
+    tabs = st["tabs"] or ([t for t in tabs_found if t["gid"] == url_gid(url)] or tabs_found[:1])
+    out = []
+    for t in tabs[:6]:
+        try:
+            rows = fetch_csv(tab_csv_url(url, t["gid"]) if t else csv_url(url))
+        except ValueError as e:
+            out.append(dict(name=t["name"], error=str(e)))
+            continue
+        header, data = select_rows(rows, st)
+        width = min(max((len(r) for r in rows[:PREVIEW_ROWS]), default=0), 26)
+        c0 = col_index(st["col_from"]) or 0
+        c1 = col_index(st["col_to"])
+        h = st["header_row"]
+        first = max(st["first_row"] or (h + 1 if h > 0 else 1), h + 1 if h > 0 else 1)
+        last = st["last_row"] or len(rows)
+        lines = []
+        for i, r in enumerate(rows[:PREVIEW_ROWS], start=1):
+            kind = ("head" if i == h else "in" if (h == -1 or first <= i <= last) and any(r) else "out")
+            lines.append(dict(n=i, kind=kind, cells=[(r[j] if j < len(r) else "")[:40] for j in range(width)]))
+        out.append(dict(name=t["name"] if t else "", total=len(rows), count=len(data), lines=lines,
+                        cols=[dict(letter=col_letter(j), on=(j >= c0 and (c1 is None or j <= c1))) for j in range(width)],
+                        more=max(len(rows) - PREVIEW_ROWS, 0)))
+    return out
+
+
+def setup_page():
+    u = core.current_user()
+    targets = {k: v for k, v in TARGETS.items() if k == "leads" or u["role"] == "admin"}
+    db = core.get_db()
+    f = request.form if request.method == "POST" else request.args
+    src = None
+    sid = core.to_int(f.get("sid"))
+    if sid:
+        src = db.execute("SELECT * FROM sheet_sources WHERE id=?", (sid,)).fetchone()
+        if src is None or src["target"] not in targets:
+            abort(404)
+    url = (f.get("url") or (src["url"] if src else "")).strip()[:500]
+    try:
+        _sheet_id(url)
+        tabs_found = list_tabs(url)
+    except ValueError as e:
+        flash(str(e), "error")
+        return redirect(url_for("sheets"))
+    if not tabs_found:
+        gid = url_gid(url) or "0"
+        tabs_found = [dict(gid=gid, name="The tab in your link")]
+    if request.method == "POST":
+        st = _form_settings(f, tabs_found)
+        info = dict(name=core.clean(f.get("name"), 80) or "Google Sheet",
+                    target=f.get("target") if f.get("target") in targets else "leads",
+                    batch=core.clean(f.get("batch"), 80), allot=f.get("allot") or "none",
+                    every_min=core.to_int(f.get("every_min"), 60))
+        if not (info["allot"] in ("none", "even", "sheet") or info["allot"].isdigit()):
+            info["allot"] = "none"
+        if info["every_min"] not in EVERY:
+            info["every_min"] = 60
+        if f.get("action") == "save":
+            if not st["tabs"]:
+                flash("Tick at least one tab to read.", "error")
+            elif any(p.startswith("The last") for p in _problems(st)):
+                flash(" ".join(_problems(st)), "error")
+            else:
+                vals = (info["name"], url, info["target"], info["batch"] or info["name"], info["allot"], info["every_min"],
+                        json.dumps(st["tabs"], ensure_ascii=False), st["header_row"], st["first_row"], st["last_row"],
+                        st["col_from"], st["col_to"])
+                if src:
+                    db.execute("""UPDATE sheet_sources SET name=?, url=?, target=?, batch=?, allot=?, every_min=?, tabs=?,
+                                  header_row=?, first_row=?, last_row=?, col_from=?, col_to=? WHERE id=?""", vals + (src["id"],))
+                    new_id = src["id"]
+                    core.audit("sheet_settings", info["name"])
+                else:
+                    cur = db.execute("""INSERT INTO sheet_sources (name, url, target, batch, allot, every_min, tabs, header_row,
+                                        first_row, last_row, col_from, col_to, created_by, created_at)
+                                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", vals + (u["id"], core.now_str()))
+                    new_id = cur.lastrowid
+                    core.audit("sheet_connected", f"{info['name']} → {TARGETS[info['target']]}")
+                db.commit()
+                added, msg = sync(new_id)
+                flash(("Saved. " if src else "Sheet connected. ") + f"Sync: {msg}.", "ok" if msg.startswith("OK") else "error")
+                return redirect(url_for("sheets"))
+    else:
+        if src:
+            st = settings_of(src)
+            if not st["tabs"]:
+                st["tabs"] = [t for t in tabs_found if t["gid"] == (url_gid(url) or tabs_found[0]["gid"])][:1]
+            if st["header_row"] == -1:
+                st["header_row"] = 1
+            info = dict(name=src["name"], target=src["target"], batch=src["batch"] or "", allot=src["allot"],
+                        every_min=src["every_min"])
+        else:
+            gid = url_gid(url)
+            st = dict(tabs=[t for t in tabs_found if t["gid"] == gid] or tabs_found[:1], header_row=1, first_row=2,
+                      last_row=0, col_from="", col_to="")
+            info = dict(name=core.clean(f.get("name"), 80), target=f.get("target") if f.get("target") in targets else "leads",
+                        batch="", allot="none", every_min=60)
+    return render_template("sheet_setup.html", src=src, url=url, tabs_found=tabs_found, st=st, info=info,
+                           picked={t["gid"] for t in st["tabs"]}, preview=_preview(url, st, tabs_found),
+                           problems=_problems(st), targets=targets, EVERY=EVERY, callers=core.team_members("stage1"))
 
 
 # --------------------------------------------------------------------------
@@ -295,13 +576,35 @@ def page():
     return render_template("sheets.html", rows=rows, targets=targets, EVERY=EVERY, callers=core.team_members("stage1"))
 
 
+def scope_text(src):
+    st = settings_of(src)
+    tabs = ", ".join(t["name"] for t in st["tabs"]) if st["tabs"] else "tab in the link"
+    h = st["header_row"]
+    head = "headings found automatically" if h == -1 else ("no heading row" if h == 0 else f"headings in row {h}")
+    first = max(st["first_row"] or (h + 1 if h > 0 else 1), h + 1 if h > 0 else 1)
+    rows = f"rows {first}–{st['last_row']}" if st["last_row"] else f"row {first} to the last row"
+    cols = ""
+    if st["col_from"] or st["col_to"]:
+        cols = f" · columns {st['col_from'] or 'A'}–{st['col_to'] or 'end'}"
+    return f"{tabs} · {head} · {rows}{cols}"
+
+
 def register(app_module):
     global core
     core = app_module
     with core.app.app_context():
         db = core.get_db()
         db.executescript(SCHEMA)
+        have = {r[1] for r in db.execute("PRAGMA table_info(sheet_sources)")}
+        for col, ddl in (("tabs", "TEXT"), ("header_row", "INTEGER NOT NULL DEFAULT -1"),
+                         ("first_row", "INTEGER NOT NULL DEFAULT 0"), ("last_row", "INTEGER NOT NULL DEFAULT 0"),
+                         ("col_from", "TEXT"), ("col_to", "TEXT")):
+            if col not in have:
+                db.execute(f"ALTER TABLE sheet_sources ADD COLUMN {col} {ddl}")
         db.commit()
     core.app.add_url_rule("/sheets", "sheets", core.admin_required(page), methods=["GET", "POST"])
+    core.app.add_url_rule("/sheets/setup", "sheet_setup", core.admin_required(setup_page), methods=["GET", "POST"])
     core.app.before_request(maybe_auto_sync)
-    core.AUDIT_LABELS.update({"sheet_connected": "Connected a Google Sheet", "sheet_removed": "Disconnected a Google Sheet"})
+    core.app.jinja_env.globals["sheet_scope"] = scope_text
+    core.AUDIT_LABELS.update({"sheet_connected": "Connected a Google Sheet", "sheet_removed": "Disconnected a Google Sheet",
+                             "sheet_settings": "Changed a Google Sheet's tabs / rows"})
