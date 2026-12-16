@@ -195,6 +195,18 @@ r = admin.post("/sheets/setup", data=dict(csrf=atok, action="save", sid=sid2, ur
 with app.app_context():
     got = {r_[0] for r_ in crm.get_db().execute("SELECT phone FROM leads WHERE phone LIKE '98111%'")}
 assert got == {"9811100001", "9811100002", "9811100003"}, got   # Sheet3 has headings in row 1, so row 2 is a heading there
+# bulk delete: ticked leads, then a whole list
+with app.app_context():
+    d_ = crm.get_db()
+    one = d_.execute("SELECT id FROM leads WHERE phone='9811100001'").fetchone()[0]
+assert pooja.post("/leads/delete", data=dict(csrf=ptok, ids=[str(one)])).status_code in (302, 403)
+with app.app_context():
+    assert crm.get_db().execute("SELECT COUNT(*) FROM leads WHERE id=?", (one,)).fetchone()[0] == 1   # callers cannot delete
+r = admin.post("/leads/delete", data=dict(csrf=atok, ids=[str(one)])); assert r.status_code == 302
+r = admin.get("/leads?batch=Dec"); assert b"Delete this whole list" in r.data
+r = admin.post("/leads/delete", data=dict(csrf=atok, delete_batch="Dec")); assert r.status_code == 302
+with app.app_context():
+    assert crm.get_db().execute("SELECT COUNT(*) FROM leads WHERE phone LIKE '98111%'").fetchone()[0] == 0
 r = admin.post("/sheets", data=dict(csrf=atok, action="add", name="Bad", url="https://example.com/x", target="leads"))
 with app.app_context():
     assert crm.get_db().execute("SELECT COUNT(*) FROM sheet_sources WHERE name='Bad'").fetchone()[0] == 0

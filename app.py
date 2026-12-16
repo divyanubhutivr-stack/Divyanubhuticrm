@@ -2150,8 +2150,9 @@ def leads():
                       args).fetchall()
     batches = [r[0] for r in db.execute(
         "SELECT batch FROM leads WHERE batch IS NOT NULL GROUP BY batch ORDER BY MAX(created_at) DESC LIMIT 50")]
+    batch_total = db.execute("SELECT COUNT(*) FROM leads WHERE batch=?", (batch,)).fetchone()[0] if batch else 0
     return render_template("leads.html", rows=rows, q=q, view=view, phase=phase, owner=owner,
-                           temp=temp, budget=budget, batch=batch, batches=batches, tabs=tabs,
+                           temp=temp, budget=budget, batch=batch, batches=batches, tabs=tabs, batch_total=batch_total,
                            stage1_team=team_members("stage1"), all_team=team_members())
 
 
@@ -2827,6 +2828,50 @@ def call_delete(call_id):
     return redirect(url_for("lead_detail", lead_id=row["lead_id"]))
 
 
+def delete_leads(ids):
+    """Delete leads with their calls, recordings, payments, meetings and meeting photos. Returns how many."""
+    db = get_db()
+    gone = 0
+    for lead_id in ids:
+        lead = db.execute("SELECT id, name, phone FROM leads WHERE id=?", (lead_id,)).fetchone()
+        if lead is None:
+            continue
+        photos = [r[0] for r in db.execute("SELECT photo FROM field_meetings WHERE lead_id=? AND photo IS NOT NULL", (lead_id,))]
+        db.execute("DELETE FROM leads WHERE id=?", (lead_id,))
+        shutil.rmtree(os.path.join(REC_DIR, str(lead_id)), ignore_errors=True)
+        for ph in photos:
+            try:
+                os.remove(os.path.join(FIELD_PHOTO_DIR, os.path.basename(ph)))
+            except OSError:
+                pass
+        gone += 1
+    db.commit()
+    return gone
+
+
+@app.route("/leads/delete", methods=["POST"])
+@admin_required
+def leads_delete():
+    """Delete the ticked leads, or every lead in one list (batch)."""
+    db = get_db()
+    back = safe_next(request.form.get("back"), url_for("leads"))
+    batch = clean(request.form.get("delete_batch"), 80)
+    if batch:
+        ids = [r[0] for r in db.execute("SELECT id FROM leads WHERE batch=?", (batch,))]
+        what = f"list “{batch}”"
+        back = url_for("leads")
+    else:
+        ids = [int(i) for i in request.form.getlist("ids") if i.isdigit()]
+        what = "selected leads"
+    if not ids:
+        flash("Tick at least one lead first.", "error")
+        return redirect(back)
+    n = delete_leads(ids)
+    audit("leads_bulk_deleted", f"{n} leads ({what})")
+    flash(f"Deleted {n} lead{'s' if n != 1 else ''} with their calls, recordings and payments.", "ok")
+    return redirect(back)
+
+
 # ---- admin actions on one lead -------------------------------------------
 @app.route("/leads/<int:lead_id>/admin", methods=["POST"])
 @admin_required
@@ -2864,9 +2909,7 @@ def lead_admin(lead_id):
                       WHERE id=?""", (new_phase, "Received" if new_phase == "stage2" else "Follow-up", ts, lead_id))
         log_activity(lead_id, "phase", "Lead reopened")
     elif action == "delete":
-        db.execute("DELETE FROM leads WHERE id=?", (lead_id,))
-        db.commit()
-        shutil.rmtree(os.path.join(REC_DIR, str(lead_id)), ignore_errors=True)
+        delete_leads([lead_id])
         flash(f"Deleted {lead['name']} with all calls, recordings and payments.", "ok")
         audit("lead_deleted", f"#{lead_id} {lead['name']} {lead['phone']}")
         return redirect(url_for("leads"))
@@ -3870,7 +3913,7 @@ def robots():
 # Admin: security log & backups
 # ==========================================================================
 AUDIT_LABELS = {
-    "recording_access": "Changed who can record calls", "user_removed": "Removed from the team",
+    "recording_access": "Changed who can record calls", "leads_bulk_deleted": "Leads deleted in bulk", "user_removed": "Removed from the team",
     "user_restored": "Brought back to the team", "admin_reset_from_server": "Super Admin login reset on the server",
     "login_wrong_team": "Login on the wrong team page",
     "opp_added": "Opportunity added", "opp_edited": "Opportunity edited", "opp_stage": "Opportunity stage changed",

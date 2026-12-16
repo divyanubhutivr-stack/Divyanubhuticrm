@@ -68,6 +68,13 @@
   {% if q or temp or budget or owner or phase or batch %}<a class="btn ghost" href="{{ url_for('leads', view=view) }}">Clear</a>{% endif %}
 </form>
 
+{% if admin and batch and batch_total %}
+<form method="post" action="{{ url_for('leads_delete') }}" class="card list-delete">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="delete_batch" value="{{ batch }}">
+  <span>List <b>“{{ batch }}”</b> has <b>{{ batch_total }}</b> lead{{ '' if batch_total == 1 else 's' }}.</span>
+  <button class="btn small danger" data-confirm="Delete ALL {{ batch_total }} leads in the list “{{ batch }}” with their calls, recordings and payments? This cannot be undone.">🗑 Delete this whole list</button>
+</form>
+{% endif %}
 {% if admin %}
 <form method="post" action="{{ url_for('leads_assign') }}" id="bulk">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -83,6 +90,7 @@
       <option value="none">— Remove allotment</option>
     </select>
     <button class="btn primary">Allot</button>
+    <button class="btn danger" formaction="{{ url_for('leads_delete') }}" formnovalidate data-confirm="Delete the ticked leads with all their calls, recordings and payments? This cannot be undone.">🗑 Delete selected</button>
   </div>
 {% endif %}
 
@@ -95,7 +103,7 @@
   <tbody>
   {% for c in rows %}
     <tr class="{{ 'row-over' if c.next_action_at and c.next_action_at <= now_s and c.phase in ('stage1','stage2') }}">
-      {% if admin %}<td><input type="checkbox" name="ids" value="{{ c.id }}" class="row-check" aria-label="Select {{ c.name }}" {{ 'disabled' if c.phase != 'stage1' }} title="{{ 'Only First Impression leads can be allotted here' if c.phase != 'stage1' }}"></td>{% endif %}
+      {% if admin %}<td><input type="checkbox" name="ids" value="{{ c.id }}" class="row-check" aria-label="Select {{ c.name }}" title="{{ 'Allot only moves First Impression leads; Delete works for any lead' if c.phase != 'stage1' }}"></td>{% endif %}
       <td>
         <a class="who" href="{{ url_for('lead_detail', lead_id=c.id) }}">{{ ui.avatar(c.name, 'sm') }}
           <span><b>{{ c.name }}</b><br><span class="small muted">{{ c.phone }}{% if c.city %} · {{ c.city }}{% endif %}</span>{% if admin and c.batch and not batch %}<br><span class="tiny muted">📋 {{ c.batch }}</span>{% endif %}</span></a>
