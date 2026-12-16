@@ -450,6 +450,9 @@ def init_db():
     user_cols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
     if "session_version" not in user_cols:
         db.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
+    for col in ("removed_at", "removed_by", "removed_reason"):   # people taken off the team (history kept)
+        if col not in user_cols:
+            db.execute(f"ALTER TABLE users ADD COLUMN {col} {'INTEGER' if col == 'removed_by' else 'TEXT'}")
     if "can_record" not in user_cols:     # call recording + transcript is switched on per person by an admin
         db.execute("ALTER TABLE users ADD COLUMN can_record INTEGER NOT NULL DEFAULT 0")
     for idx in ("CREATE INDEX IF NOT EXISTS idx_leads_s1 ON leads(stage1_owner_id, phase)",
@@ -3867,7 +3870,8 @@ def robots():
 # Admin: security log & backups
 # ==========================================================================
 AUDIT_LABELS = {
-    "recording_access": "Changed who can record calls", "admin_reset_from_server": "Super Admin login reset on the server",
+    "recording_access": "Changed who can record calls", "user_removed": "Removed from the team",
+    "user_restored": "Brought back to the team", "admin_reset_from_server": "Super Admin login reset on the server",
     "login_wrong_team": "Login on the wrong team page",
     "opp_added": "Opportunity added", "opp_edited": "Opportunity edited", "opp_stage": "Opportunity stage changed",
     "opp_meeting": "Opportunity meeting saved", "opp_file": "Opportunity file uploaded",

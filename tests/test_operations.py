@@ -718,6 +718,28 @@ finally:
 
 # no inline JS in ops templates
 import glob  # noqa: E402
+# remove staff: Central / Operations Admin / Super Admin only; history kept; can be brought back
+with app.app_context():
+    sita_id = crm.get_db().execute("SELECT id FROM users WHERE username='sita'").fetchone()[0]
+post(om, f"/ops/people/{sita_id}", dict(action="remove", reason="test"))      # franchise owner: not allowed
+with app.app_context():
+    ok(crm.get_db().execute("SELECT removed_at FROM users WHERE id=?", (sita_id,)).fetchone()[0] is None, "owner cannot remove staff")
+ok(b"Remove from team" in get(ch, f"/ops/people/{sita_id}").data, "central sees Remove")
+ok(b"Remove from team" not in get(om, f"/ops/people/{sita_id}").data, "owner does not see Remove")
+post(ch, f"/ops/people/{sita_id}", dict(action="remove", reason="Resigned"))
+with app.app_context():
+    r_ = crm.get_db().execute("SELECT active, removed_at, removed_reason FROM users WHERE id=?", (sita_id,)).fetchone()
+ok(r_["active"] == 0 and r_["removed_at"] and r_["removed_reason"] == "Resigned", "staff removed")
+_pl = get(ch, "/ops/people").data; _rl = get(ch, "/ops/people?removed=1").data
+ok(b"<b>Staff Sita</b>" not in _pl and b"<b>Staff Sita</b>" in _rl, "removed list")
+c_x = app.test_client(); c_x.get("/login")
+with c_x.session_transaction() as s_:
+    t_ = s_["csrf"]
+ok(c_x.post("/login", data=dict(username="sita", password="Mandir#Seva2026", csrf=t_)).status_code != 302, "removed staff cannot log in")
+post(ch, f"/ops/people/{sita_id}", dict(action="restore"))
+with app.app_context():
+    ok(crm.get_db().execute("SELECT active, removed_at FROM users WHERE id=?", (sita_id,)).fetchone()[:] == (1, None), "staff brought back")
+
 for f in glob.glob(os.path.join(sys.argv[1], "templates", "ops", "*.html")):
     src = open(f, encoding="utf-8").read()
     ok(not re.search(r"\son[a-z]+\s*=", src) and "<script" not in src, f"inline JS in {f}")

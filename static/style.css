@@ -1315,3 +1315,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .rec-list label.switch-row { display: flex; align-items: center; gap: 12px; flex: 1; cursor: pointer; min-height: 44px; }
 .rec-list input[type=checkbox] { width: 20px; height: 20px; flex: none; }
 .rec-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.person-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.removed-banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.removed-banner form { margin: 0; }
+.danger-zone { margin-top: 16px; border: 1px solid #F2C4C4; }
+.danger-zone h2 { color: #9B2626; }
+.danger-zone .row-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }

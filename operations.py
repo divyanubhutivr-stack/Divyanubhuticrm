@@ -476,6 +476,14 @@ def can_manage_person(person, u=None):
     return False
 
 
+REMOVERS = ("admin", "ops_admin", "central")   # may take a person off the team
+
+
+def can_remove_person(person, u=None):
+    u = u or me()
+    return u["role"] in REMOVERS and person["id"] != u["id"] and can_manage_person(person, u)
+
+
 def missing_docs(u):
     need = REQUIRED_DOCS.get(u["role"], [])
     if not need:
@@ -1217,7 +1225,7 @@ def station(sid):
     month = core.now().strftime("%Y-%m-01")
     m_month = money_by_station([sid], month, d)[sid]
     m_all = money_by_station([sid])[sid]
-    staff = db.execute("SELECT * FROM users WHERE role='staff' AND station_id=? ORDER BY active DESC, full_name",
+    staff = db.execute("SELECT * FROM users WHERE role='staff' AND station_id=? AND removed_at IS NULL ORDER BY active DESC, full_name",
                        (sid,)).fetchall()
     att = {r["user_id"]: r for r in db.execute("SELECT * FROM ops_attendance WHERE station_id=? AND day=?", (sid, d))}
     sales = db.execute("""SELECT x.*, u.full_name AS by_name FROM ops_sales x LEFT JOIN users u ON u.id=x.entered_by
@@ -1464,6 +1472,8 @@ def people():
     rows = []
     q = core.clean(request.args.get("q"), 60).lower()
     f_role = request.args.get("role", "")
+    show_removed = request.args.get("removed") == "1"
+    n_removed = 0
     for p in db.execute("""SELECT p.*, s.name AS station_name, s.state AS station_state, s.owner_id AS station_owner
                            FROM users p LEFT JOIN ops_stations s ON s.id=p.station_id
                            WHERE p.role IN ('staff','franchise','supervisor','central','ops_admin')
@@ -1471,6 +1481,9 @@ def people():
         try:
             visible_user(p["id"])
         except Exception:
+            continue
+        if bool(p["removed_at"]) != show_removed:
+            n_removed += 1 if p["removed_at"] else 0
             continue
         if f_role and p["role"] != f_role:
             continue
@@ -1481,7 +1494,8 @@ def people():
     can_add = {"admin": OPS_ROLES, "ops_admin": ("staff", "franchise", "supervisor", "central"),
                "central": ("staff", "franchise", "supervisor"), "franchise": ("staff",)}.get(u["role"], ())
     return render_template("ops/people.html", rows=rows, stations=sts, can_add=can_add, STATES=STATES, q=q,
-                           f_role=f_role, DOC_TYPES=DOC_TYPES)
+                           f_role=f_role, DOC_TYPES=DOC_TYPES, show_removed=show_removed,
+                           n_removed=n_removed if not show_removed else len(rows))
 
 
 @bp.route("/people/<int:uid>", methods=["GET", "POST"])
@@ -1520,7 +1534,26 @@ def person(uid):
             core.audit("password_reset", f"{p['username']}: temporary password")
             flash(f"Temporary password for {p['full_name']}: {tmp} — share it privately. They choose their own when they sign in.", "ok")
             return redirect(url_for("ops.person", uid=uid))
-        elif action in ("in", "out"):
+        elif action == "remove" and can_remove_person(p) and not p["removed_at"]:
+            owns = db.execute("SELECT name FROM ops_stations WHERE owner_id=? ORDER BY name", (uid,)).fetchall()
+            if owns:
+                flash(f"{p['full_name']} still owns: {', '.join(r['name'] for r in owns)}. "
+                      "Give those stations to another owner first (open the station → Edit).", "error")
+                return redirect(url_for("ops.person", uid=uid))
+            reason = core.clean(request.form.get("reason"), 300)
+            db.execute("UPDATE users SET active=0, removed_at=?, removed_by=?, removed_reason=? WHERE id=?",
+                       (core.now_str(), u["id"], reason, uid))
+            core.end_sessions(uid)
+            db.commit()
+            core.audit("user_removed", f"{p['username']} ({ROLE_LABELS.get(p['role'], p['role'])})" + (f": {reason}" if reason else ""))
+            flash(f"{p['full_name']} was removed from the team. Their login is closed; attendance, sales and documents are kept.", "ok")
+            return redirect(url_for("ops.people"))
+        elif action == "restore" and can_remove_person(p) and p["removed_at"]:
+            db.execute("UPDATE users SET active=1, removed_at=NULL, removed_by=NULL, removed_reason=NULL WHERE id=?", (uid,))
+            db.commit()
+            core.audit("user_restored", p["username"])
+            flash(f"{p['full_name']} is back on the team and can log in again.", "ok")
+        elif action in ("in", "out") and not p["removed_at"]:
             db.execute("UPDATE users SET active=? WHERE id=?", (1 if action == "in" else 0, uid))
             if action == "out":
                 core.end_sessions(uid)
@@ -1536,7 +1569,9 @@ def person(uid):
     return render_template("ops/person.html", p=p, docs=docs, att=att, owned=owned, manage=manage,
                            missing=missing_docs(p), stations=stations(), STATES=STATES, DOC_TYPES=DOC_TYPES,
                            ATTENDANCE=ATTENDANCE, verifier=level() >= 3, streak=leave_streak(uid, today()),
-                           can_upload=_can_upload_for(p))
+                           can_upload=_can_upload_for(p), can_remove=can_remove_person(p),
+                           removed_by=(db.execute("SELECT full_name FROM users WHERE id=?", (p["removed_by"],)).fetchone() or [None])[0]
+                           if p["removed_by"] else None)
 
 
 def _can_upload_for(p):
@@ -1677,7 +1712,8 @@ def agreements():
     mine = dict(p=u, docs=docs_of(u["id"]), missing=missing_docs(u), need=REQUIRED_DOCS.get(u["role"], []))
     staff = []
     for p in db.execute("""SELECT p.*, s.name AS station_name FROM users p JOIN ops_stations s ON s.id=p.station_id
-                           WHERE p.role='staff' AND s.owner_id=? ORDER BY p.active DESC, s.name, p.full_name""", (u["id"],)):
+                           WHERE p.role='staff' AND s.owner_id=? AND p.removed_at IS NULL
+                           ORDER BY p.active DESC, s.name, p.full_name""", (u["id"],)):
         staff.append(dict(p=p, docs=docs_of(p["id"]), missing=missing_docs(p), need=REQUIRED_DOCS["staff"]))
     return render_template("ops/agreements.html", templates=templates, repo=None, STATES=STATES, DOC_TYPES=DOC_TYPES,
                            TEMPLATE_KINDS=TEMPLATE_KINDS, mine=mine, staff=staff)

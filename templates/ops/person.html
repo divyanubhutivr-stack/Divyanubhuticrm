@@ -6,17 +6,26 @@
 <div class="page-head">
   <div>{% if ops_level(me) >= 2 %}<a class="small" href="{{ url_for('ops.people') }}">← People</a>{% endif %}
   <span class="eyebrow">{{ ROLE_LABELS[p.role] }}</span>
-  <h1>{{ p.full_name }} {% if p.active %}<span class="chip green">IN</span>{% else %}<span class="chip">OUT — suspended</span>{% endif %}</h1>
+  <h1>{{ p.full_name }} {% if p.removed_at %}<span class="chip red-chip">Removed</span>{% elif p.active %}<span class="chip green">IN</span>{% else %}<span class="chip">OUT — suspended</span>{% endif %}</h1>
   <p class="muted">Login ID {{ p.username }}{% if p.phone %} · <a href="tel:{{ p.phone }}">{{ p.phone }}</a>{% endif %}
     {% if p.role == 'staff' and p.station_name %} · Station: <a href="{{ url_for('ops.station', sid=p.station_id) }}">{{ p.station_name }}</a>{% endif %}
     {% if p.role == 'supervisor' %} · Zone: {{ (p.zone or '—').replace(',', ', ') }}{% endif %}</p></div>
-  {% if manage and p.id != me.id %}
-  <form method="post">{{ o.csrf() }}
+  {% if manage and p.id != me.id and not p.removed_at %}
+  <form method="post" class="person-actions">{{ o.csrf() }}
     {% if p.active %}<button class="btn danger" name="action" value="out" data-confirm="Suspend {{ p.full_name }}? They are logged out and can't log in until set IN again.">Set OUT (suspend)</button>
     {% else %}<button class="btn primary" name="action" value="in">Set IN (activate)</button>{% endif %}
+    {% if can_remove %}<a class="btn ghost danger" href="#remove">✕ Remove from team</a>{% endif %}
   </form>
   {% endif %}
 </div>
+
+{% if p.removed_at %}
+<div class="flash error removed-banner">
+  <div><b>Removed from the team</b> on {{ p.removed_at|nicedt }}{% if removed_by %} by {{ removed_by }}{% endif %}{% if p.removed_reason %} · Reason: {{ p.removed_reason }}{% endif %}.
+  Their login is closed. Attendance, sales and documents below are kept for the records.</div>
+  {% if can_remove %}<form method="post">{{ o.csrf() }}<button class="btn small primary" name="action" value="restore" data-confirm="Bring {{ p.full_name }} back? They can log in again.">↺ Bring back</button></form>{% endif %}
+</div>
+{% endif %}
 
 {% if missing %}
 <div class="flash error">🔒 Login locked — missing: {% for d in missing %}<b>{{ DOC_TYPES[d] }}</b>{{ ', ' if not loop.last }}{% endfor %}.</div>
@@ -100,4 +109,15 @@
     {% endif %}
   </aside>
 </div>
+{% if can_remove and not p.removed_at %}
+<section class="card danger-zone" id="remove">
+  <h2>Remove {{ p.full_name }} from the team</h2>
+  <p class="small muted">Use this when someone leaves. Their login is closed straight away and they disappear from People{% if p.role == 'staff' %}, the station and attendance{% endif %}. Their attendance, sales and documents stay in the records, and you can bring them back later from <i>People → Removed</i>. To stop a login for a short time, use <b>Set OUT</b> instead.</p>
+  {% if owned %}<p class="notice warn small">{{ p.full_name }} owns {{ owned|length }} station{{ '' if owned|length == 1 else 's' }}. Give {{ 'it' if owned|length == 1 else 'them' }} to another owner first.</p>{% endif %}
+  <form method="post" class="row-form">{{ o.csrf() }}
+    <label class="grow">Reason (optional)<input name="reason" maxlength="300" placeholder="e.g. Resigned on 15 Dec"></label>
+    <button class="btn danger" name="action" value="remove" data-confirm="Remove {{ p.full_name }} from the team? Their login is closed now.">✕ Remove from team</button>
+  </form>
+</section>
+{% endif %}
 {% endblock %}

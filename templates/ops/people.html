@@ -8,9 +8,12 @@
   <p class="muted">Logins stay locked until the required documents are uploaded: franchise owners — signed agreement; staff — Aadhaar and signed staff agreement.</p></div>
   <form method="get" class="filters">
     <input name="q" value="{{ q }}" placeholder="Search name or station" aria-label="Search">
+    {% if show_removed %}<input type="hidden" name="removed" value="1">{% endif %}
     {% if me.role != 'franchise' %}<select name="role" data-autosubmit aria-label="Filter by role"><option value="">Everyone</option>{% for r in OPS_ROLES %}<option value="{{ r }}" {{ 'selected' if f_role == r }}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select>{% endif %}
   </form>
 </div>
+{% if show_removed %}<p class="small"><a href="{{ url_for('ops.people') }}">← Back to the current team</a> · Showing people removed from the team ({{ n_removed }}). Open someone to bring them back.</p>
+{% elif n_removed and me.role in ('admin','ops_admin','central') %}<p class="small muted">{{ n_removed }} {{ 'person was' if n_removed == 1 else 'people were' }} removed from the team · <a href="{{ url_for('ops.people', removed=1) }}">See removed people</a></p>{% endif %}
 <div class="grid g-team">
   <section class="card flush">
     {% if rows %}
@@ -22,7 +25,7 @@
           <td><span class="chip tiny role r-{{ p.role }}">{{ ROLE_LABELS[p.role] }}</span></td>
           <td class="small">{% if p.role == 'staff' %}{{ p.station_name or '—' }}{% elif p.role == 'supervisor' %}{{ (p.zone or '—').replace(',', ', ') }}{% elif p.role in ('central', 'ops_admin') %}Pan-India{% else %}—{% endif %}</td>
           <td>{% if r.missing %}<span class="chip tiny red-chip">🔒 Missing: {% for d in r.missing %}{{ DOC_TYPES[d] }}{{ ', ' if not loop.last }}{% endfor %}</span>{% elif REQUIRED_DOCS.get(p.role) %}<span class="chip tiny green">✓ Complete</span>{% else %}<span class="tiny muted">not needed</span>{% endif %}</td>
-          <td>{% if p.active %}<span class="chip tiny green">IN</span>{% else %}<span class="chip tiny">OUT</span>{% endif %}</td>
+          <td>{% if p.removed_at %}<span class="chip tiny red-chip">Removed {{ p.removed_at[:10] }}</span>{% elif p.active %}<span class="chip tiny green">IN</span>{% else %}<span class="chip tiny">OUT</span>{% endif %}</td>
         </tr>
       {% endfor %}</tbody>
     </table></div>
