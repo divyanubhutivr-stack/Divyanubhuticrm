@@ -50,10 +50,14 @@
       {% for p, label in PHASES.items() %}<option value="{{ p }}" {{ 'selected' if phase == p }}>{{ label }}</option>{% endfor %}
     </select>
   {% endif %}
-  {% if admin and batches %}
-    <select name="batch" data-autosubmit>
+  {% if admin and batches %}{% set groups = lead_list_groups(batches) %}
+    <select name="batch" data-autosubmit aria-label="Filter by list">
       <option value="">All lists</option>
-      {% for b in batches %}<option value="{{ b }}" {{ 'selected' if batch == b }}>📋 {{ b }}</option>{% endfor %}
+      {% for g, names in groups %}
+        {% if g %}<optgroup label="{{ g }}">{% elif groups|length > 1 %}<optgroup label="Other lists">{% endif %}
+        {% for b in names %}<option value="{{ b }}" {{ 'selected' if batch == b }}>📋 {{ b }} ({{ batch_counts.get(b, 0) }})</option>{% endfor %}
+        {% if g or groups|length > 1 %}</optgroup>{% endif %}
+      {% endfor %}
     </select>
   {% endif %}
   <select name="temp" data-autosubmit aria-label="Filter by temperature">
@@ -68,6 +72,17 @@
   {% if q or temp or budget or owner or phase or batch %}<a class="btn ghost" href="{{ url_for('leads', view=view) }}">Clear</a>{% endif %}
 </form>
 
+{% if admin and batches %}{% set sheet_groups = lead_list_groups(batches)|selectattr(0)|list %}
+{% if sheet_groups %}
+<details class="card list-groups" {{ 'open' if not batch }}>
+  <summary><b>📋 Lists by sheet</b> <span class="small muted">· each tab of a sheet is its own list</span></summary>
+  {% for g, names in sheet_groups %}
+  <div class="list-group"><span class="small"><b>{{ g }}</b></span>
+    {% for b in names %}<a class="chip list-chip {{ 'on' if batch == b }}" href="{{ url_for('leads', view=view, batch=b) }}">{{ b[g|length + 3:] if b.startswith(g ~ ' · ') else b }} <b>{{ batch_counts.get(b, 0) }}</b></a>{% endfor %}
+  </div>
+  {% endfor %}
+</details>
+{% endif %}{% endif %}
 {% if admin and batch and batch_total %}
 <form method="post" action="{{ url_for('leads_delete') }}" class="card list-delete">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="delete_batch" value="{{ batch }}">

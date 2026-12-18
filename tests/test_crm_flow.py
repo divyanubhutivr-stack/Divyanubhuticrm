@@ -1,6 +1,7 @@
 import os, re, sys, io, json
 os.environ.setdefault("CRM_INITIAL_ADMIN_PASSWORD", "admin123")
 os.environ.setdefault("CRM_BACKUP_HOURS", "0")
+os.environ.setdefault("CRM_SHEET_SCHEDULER", "0")
 sys.path.insert(0, sys.argv[1])
 import app as crm
 import seed_demo
@@ -195,6 +196,71 @@ r = admin.post("/sheets/setup", data=dict(csrf=atok, action="save", sid=sid2, ur
 with app.app_context():
     got = {r_[0] for r_ in crm.get_db().execute("SELECT phone FROM leads WHERE phone LIKE '98111%'")}
 assert got == {"9811100001", "9811100002", "9811100003"}, got   # Sheet3 has headings in row 1, so row 2 is a heading there
+# one-click import: every tab, headings found under a title row, each tab its own list, extra columns kept in notes
+QT = {"0": [["Delhi enquiries - Dec"], [], ["Name", "Mobile", "City", "Preferred Temple"], ["Quick One", "9822200001", "Delhi", "Kedarnath"]],
+      "5": [["Name", "Phone"], ["Quick Two", "9822200002"], ["Quick Three", "9822200003"]]}
+sheets.list_tabs = lambda url: [dict(gid="0", name="Delhi"), dict(gid="5", name="Walk-ins")]
+sheets.fetch_csv = lambda link: [list(r) for r in QT[link.rsplit("gid=", 1)[1]]]
+QU = "https://docs.google.com/spreadsheets/d/1QuickQuickQuickQuickQuick0123456789/edit"
+r = admin.post("/sheets/setup", data=dict(csrf=atok, action="quick", url=QU, name="Quick", target="leads", allot="none", sync_at="08:30"))
+assert r.status_code == 302
+with app.app_context():
+    d = crm.get_db()
+    got = {r_["phone"]: (r_["batch"], r_["notes"]) for r_ in d.execute("SELECT phone, batch, notes FROM leads WHERE phone LIKE '98222%'")}
+    qs = d.execute("SELECT * FROM sheet_sources WHERE name='Quick'").fetchone()
+assert got["9822200001"][0] == "Quick · Delhi" and "Preferred Temple: Kedarnath" in (got["9822200001"][1] or ""), got
+assert got["9822200002"][0] == "Quick · Walk-ins" and len(got) == 3, got
+assert qs["every_min"] == 1440 and qs["sync_at"] == "08:30" and qs["split_tabs"] == 1, dict(qs)
+r = admin.get("/sheets"); assert b"Quick \xc2\xb7 Walk-ins" in r.data and b"every day at 8:30 am" in r.data
+r = admin.get("/leads"); assert b"Lists by sheet" in r.data and b"Walk-ins" in r.data
+r = admin.post("/sheets/setup", data=dict(csrf=atok, action="choose", url=QU, name="Quick"))
+assert r.status_code == 302 and "/sheets/setup?" in r.headers["Location"]
+# per-tab list name and caller
+r = admin.post("/sheets/setup", data=dict(csrf=atok, action="save", sid=qs["id"], url=QU, name="Quick", target="leads",
+                                          tab=["0", "5"], header_row="-1", split="1", list_5="Walk-in desk", allot_5=str(pid),
+                                          every_min="1440", sync_at="08:30"))
+assert r.status_code == 302
+QT["5"].append(["Quick Four", "9822200004"])
+admin.post("/sheets", data=dict(csrf=atok, action="sync", sid=qs["id"]))
+with app.app_context():
+    row = crm.get_db().execute("SELECT batch, stage1_owner_id FROM leads WHERE phone='9822200004'").fetchone()
+assert row["batch"] == "Walk-in desk" and row["stage1_owner_id"] == pid, dict(row)
+# daily clock: due once the time has passed, synced once, then not due again that day; admins get a pop-up
+QT["0"].append(["Quick Five", "9822200005", "Noida", "Badrinath"])
+with app.app_context():
+    d = crm.get_db()
+    d.execute("UPDATE sheet_sources SET sync_at='00:00', last_auto=NULL WHERE id=?", (qs["id"],)); d.commit()
+    assert qs["id"] in sheets.due_sources(d)
+    assert sheets.run_due() >= 1
+    assert qs["id"] not in sheets.due_sources(d)
+    assert d.execute("SELECT batch FROM leads WHERE phone='9822200005'").fetchone()[0] == "Quick · Delhi"
+    d.execute("UPDATE sheet_sources SET sync_at='23:59' WHERE id=?", (qs["id"],)); d.execute("UPDATE sheet_sources SET last_auto=NULL WHERE id=?", (qs["id"],)); d.commit()
+    import datetime as _dt
+    if crm.now().strftime("%H:%M") < "23:59":
+        assert qs["id"] not in sheets.due_sources(d)          # not yet time today
+r = admin.get("/api/alerts"); assert r.status_code == 200 and "Quick: 1 new lead added" in json.dumps(r.get_json(), ensure_ascii=False), r.get_json().get("pop")
+r = admin.get("/sheets"); assert b"Daily sync report" in r.data and b"Quick \xc2\xb7 Delhi: 1" in r.data
+# online Excel: OneDrive / SharePoint / Google Drive links, worksheets are tabs
+for good in ("https://1drv.ms/x/c/abc123/EXAMPLE", "https://contoso.sharepoint.com/:x:/s/team/EabcDEF?e=xyz",
+             "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing",
+             "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit?usp=sharing&ouid=1&rtpof=true&sd=true"):
+    assert sheets.link_kind(good) == "excel", good
+for bad in ("https://example.com/a.xlsx", "http://1drv.ms/x/abc", "https://evil.sharepoint.com.example.com/x", "file:///etc/passwd"):
+    try:
+        sheets.link_kind(bad); raise AssertionError(bad)
+    except ValueError:
+        pass
+assert sheets._host_ok("https://x.files.1drv.com/y") and not sheets._host_ok("http://169.254.169.254/") and not sheets._host_ok("https://evil.com/")
+assert "download=1" in sheets._excel_download_urls("https://contoso.sharepoint.com/:x:/s/team/Eabc?e=xyz")[0]
+sheets.fetch_workbook = lambda url: [("Jan", [["Name", "Phone", "Remark"], ["Xl One", "9833300001", "call after 6"]]),
+                                     ("Feb", [["Name", "Phone"], ["Xl Two", "9833300002"]])]
+r = admin.post("/sheets/setup", data=dict(csrf=atok, action="quick", url="https://1drv.ms/x/c/abc123/EXAMPLE", name="", target="leads"))
+assert r.status_code == 302
+with app.app_context():
+    got = {r_["phone"]: (r_["batch"], r_["source"], r_["notes"]) for r_ in crm.get_db().execute("SELECT phone, batch, source, notes FROM leads WHERE phone LIKE '98333%'")}
+assert got["9833300001"][0] == "Excel file · Jan" and got["9833300002"][0] == "Excel file · Feb", got
+assert got["9833300001"][1] == "Excel file" and "Remark: call after 6" in got["9833300001"][2], got
+r = admin.get("/sheets/setup", query_string=dict(url="https://1drv.ms/x/c/abc123/EXAMPLE")); assert r.status_code == 200 and b"worksheets" in r.data
 # bulk delete: ticked leads, then a whole list
 with app.app_context():
     d_ = crm.get_db()

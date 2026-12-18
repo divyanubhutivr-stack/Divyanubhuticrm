@@ -1,55 +1,86 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}Google Sheets{% endblock %}
+{% block title %}Google Sheets & Excel{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><span class="eyebrow">Business development</span><h1>Google Sheets</h1>
-  <p class="muted">Connect a Google Sheet once. New rows are added to the CRM automatically: leads go to the lead list (and can be allotted straight away){% if 'tasks' in targets %}, tasks go to My tasks{% endif %}. Rows already imported are never added twice.</p></div>
+  <div><span class="eyebrow">Business development</span><h1>Google Sheets &amp; Excel</h1>
+  <p class="muted">Paste a sheet link once. Every tab comes in as its own lead list, and new rows are added automatically every day. Leads go to the lead list (and can be allotted straight away){% if 'tasks' in targets %}, tasks go to My tasks{% endif %}. Rows already imported are never added twice.</p></div>
 </div>
 
 <div class="grid g-task">
+<div>
 <section class="card" data-tour="sheets-list">
   <div class="card-head"><h2>Connected sheets</h2><span class="small muted">{{ rows|length }}</span></div>
   {% for s in rows %}
   <div class="sheet-item {{ 'off' if not s.active }}">
     <div class="link-head">
       <span class="team-ic sm sheet-ic">{{ ui.icon('list', 16) }}</span>
-      <div><b>{{ s.name }}</b><div class="tiny muted">{{ targets[s.target] }}{% if s.target == 'leads' and s.batch %} · list “{{ s.batch }}”{% endif %} · {{ EVERY[s.every_min] }}{% if not s.active %} · paused{% endif %}</div></div>
+      <div><b>{{ s.name }}</b><div class="tiny muted">{{ targets[s.target] }} · {% if s.every_min == DAILY %}every day at {{ (s.sync_at or '09:00')|ampm }}{% else %}{{ EVERY[s.every_min] }}{% endif %}{% if not s.active %} · paused{% endif %}</div></div>
       <span class="chip tiny {{ 'green' if (s.last_status or '').startswith('OK') else ('red' if s.last_status else '') }}">{{ s.last_status or 'Not synced yet' }}</span>
     </div>
+    {% if lists.get(s.id) %}
+    <div class="sheet-lists">
+      {% for name, n in lists[s.id] %}<a class="chip list-chip" href="{{ url_for('leads', batch=name) }}">📋 {{ name }} <b>{{ n }}</b></a>{% endfor %}
+    </div>
+    {% endif %}
     <p class="tiny muted sheet-meta">{{ sheet_scope(s) }} · {% if s.last_sync %}Last sync {{ s.last_sync|nicedt }} · {% endif %}{{ s.total_added }} added in total · <a href="{{ s.url }}" target="_blank" rel="noopener">Open sheet ↗</a></p>
     <form method="post" class="link-actions">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="sid" value="{{ s.id }}">
       <button class="btn small primary" name="action" value="sync">⟳ Sync now</button>
       <select name="every_min" aria-label="How often">{% for k, v in EVERY.items() %}<option value="{{ k }}" {{ 'selected' if s.every_min == k }}>{{ v }}</option>{% endfor %}</select>
+      <input type="time" name="sync_at" value="{{ s.sync_at or '09:00' }}" aria-label="Time of the daily sync" class="time-in" data-show-if="every_min={{ DAILY }}">
       <button class="btn small ghost" name="action" value="every">Save</button>
-      <a class="btn small ghost" href="{{ url_for('sheet_setup', sid=s.id) }}">⚙ Tabs, rows &amp; columns</a>
+      <a class="btn small ghost" href="{{ url_for('sheet_setup', sid=s.id) }}">⚙ Tabs, lists &amp; rows</a>
       {% if s.active %}<button class="btn small ghost" name="action" value="pause">Pause</button>{% else %}<button class="btn small ghost" name="action" value="resume">Resume</button>{% endif %}
       <button class="btn small ghost danger" name="action" value="delete" data-confirm="Disconnect this sheet? Leads and tasks already added stay.">Disconnect</button>
     </form>
   </div>
-  {% else %}<p class="empty">No sheets connected yet. Add one on the right.</p>{% endfor %}
+  {% else %}<p class="empty">No sheets connected yet. Paste a link on the right.</p>{% endfor %}
 </section>
+
+<section class="card">
+  <div class="card-head"><h2>Daily sync report</h2><span class="small muted">automatic syncs</span></div>
+  {% for g in log %}
+  <div class="sync-log-row">
+    <span class="tiny muted">{{ g.at|nicedt }}</span>
+    <b class="small">{{ g.name }}</b>
+    <span class="chip tiny {{ 'green' if g.added else '' }}">{{ g.added }} new</span>
+    {% set per = g.detail|fromjson %}
+    {% if per %}<span class="tiny muted">{% for k, v in per.items() %}{{ k }}: {{ v }}{{ ' · ' if not loop.last }}{% endfor %}</span>
+    {% elif not (g.status or '').startswith('OK') %}<span class="tiny bad-text">{{ g.status }}</span>{% endif %}
+  </div>
+  {% else %}<p class="empty small">After the first automatic sync you see here what was added each day. Admins also get a pop-up when new leads arrive.</p>{% endfor %}
+</section>
+</div>
 
 <div>
 <section class="card" data-tour="sheets-add">
   <h2>Connect a sheet</h2>
-  <p class="small muted">Step 1 of 2. Next you choose which tabs, rows and columns to read and see a preview.</p>
-  <form method="get" action="{{ url_for('sheet_setup') }}" class="stack">
-    <label>Sheet link<input name="url" required placeholder="https://docs.google.com/spreadsheets/d/…" inputmode="url" autocapitalize="none"></label>
-    <label>Name<input name="name" maxlength="80" required placeholder="e.g. Website enquiries"></label>
+  <form method="post" action="{{ url_for('sheet_setup') }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Sheet link<input name="url" required placeholder="Google Sheets, OneDrive or SharePoint link" inputmode="url" autocapitalize="none"></label>
+    <label>Name <span class="muted small">(optional)</span><input name="name" maxlength="80" placeholder="e.g. Website enquiries"></label>
     {% if targets|length > 1 %}
     <label>Add rows as<select name="target">{% for k, v in targets.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
     {% else %}<input type="hidden" name="target" value="leads">{% endif %}
-    <button class="btn primary wide">Next: choose tabs &amp; rows →</button>
+    <label data-show-if="target=leads">Allot new leads to<select name="allot">
+      <option value="none">Nobody: wait in “Waiting to allot”</option>
+      <option value="even">Share evenly between First Impression callers</option>
+      <option value="sheet">The caller named in the sheet’s “Owner” column</option>
+      {% for c in callers %}<option value="{{ c.id }}">{{ c.full_name }}</option>{% endfor %}
+    </select></label>
+    <label>Check for new rows every day at<input type="time" name="sync_at" value="09:00"></label>
+    <button class="btn primary wide" name="action" value="quick">⚡ Import everything now</button>
+    <button class="btn ghost wide" name="action" value="choose">Choose tabs, lists, rows &amp; columns first →</button>
+    <p class="hint"><b>Import everything</b> reads every tab as it is: headings are found automatically, each tab becomes its own list (“Sheet name · Tab name”), columns the CRM has no field for are kept in the lead’s notes, and new rows are added every day at the time above.</p>
   </form>
 </section>
 <section class="card how-to-card">
   <h2>How to share the sheet</h2>
   <ol class="steps-list small">
-    <li>In Google Sheets, click <b>Share</b> → under <b>General access</b> choose <b>Anyone with the link</b> → <b>Viewer</b> → <b>Copy link</b>.</li>
-    <li>Paste the link here. On the next screen tick the tabs you want (for example <i>Sheet 1 and Sheet 3, but not Sheet 2</i>), choose the heading row, the first and last row (or “to the last row”) and the columns, and check the preview.</li>
-    <li><b>Leads:</b> the first row should have headings like <i>Name, Phone, City, State, Email, Source, Budget, Notes</i>. Only a phone number is required.</li>
+    <li><b>Google Sheets:</b> click <b>Share</b> → under <b>General access</b> choose <b>Anyone with the link</b> → <b>Viewer</b> → <b>Copy link</b>.</li>
+    <li><b>Excel:</b> the file must be online. In OneDrive or SharePoint: <b>Share</b> → <b>Anyone with the link can view</b> → <b>Copy link</b>. An .xlsx uploaded to Google Drive works too (share it the same way as a Google Sheet). An Excel file kept only on a computer cannot sync. Use <a href="{{ url_for('import_leads') }}">Import leads</a> for a one-time upload instead.</li>
+    <li><b>Leads:</b> headings like <i>Name, Phone, City, State, Email, Source, Budget, Notes</i> are recognised. Only a phone number is required.</li>
     {% if 'tasks' in targets %}<li><b>Tasks:</b> headings <i>Task, Notes, Due date, Time, Priority, Area</i>.</li>{% endif %}
     <li>Works great with <b>Google Forms</b>: link the form to a sheet and every new form answer becomes a lead.</li>
   </ol>

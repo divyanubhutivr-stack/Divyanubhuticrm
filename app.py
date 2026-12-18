@@ -2148,11 +2148,14 @@ def leads():
     order = QUEUE_ORDER if view in ("queue", "followup", "retry", "due", "active", "new") else "l.updated_at DESC"
     rows = db.execute(LEAD_SELECT + f" WHERE {' AND '.join(where) or '1=1'} ORDER BY {order} LIMIT 1000",
                       args).fetchall()
-    batches = [r[0] for r in db.execute(
-        "SELECT batch FROM leads WHERE batch IS NOT NULL GROUP BY batch ORDER BY MAX(created_at) DESC LIMIT 50")]
+    batch_rows = db.execute("SELECT batch, COUNT(*) FROM leads WHERE batch IS NOT NULL GROUP BY batch "
+                            "ORDER BY MAX(created_at) DESC LIMIT 80").fetchall()
+    batches = [r[0] for r in batch_rows]
+    batch_counts = {r[0]: r[1] for r in batch_rows}
     batch_total = db.execute("SELECT COUNT(*) FROM leads WHERE batch=?", (batch,)).fetchone()[0] if batch else 0
     return render_template("leads.html", rows=rows, q=q, view=view, phase=phase, owner=owner,
-                           temp=temp, budget=budget, batch=batch, batches=batches, tabs=tabs, batch_total=batch_total,
+                           temp=temp, budget=budget, batch=batch, batches=batches, batch_counts=batch_counts, tabs=tabs,
+                           batch_total=batch_total,
                            stage1_team=team_members("stage1"), all_team=team_members())
 
 

@@ -7,6 +7,7 @@ import sys
 
 os.environ.setdefault("CRM_INITIAL_ADMIN_PASSWORD", "admin123")
 os.environ.setdefault("CRM_BACKUP_HOURS", "0")
+os.environ.setdefault("CRM_SHEET_SCHEDULER", "0")
 sys.path.insert(0, sys.argv[1])
 import app as crm  # noqa: E402
 

@@ -14,7 +14,7 @@ PROJECT = os.path.dirname(HERE)
 failed = []
 for name in ("test_security.py", "test_crm_flow.py", "test_operations.py"):
     data = tempfile.mkdtemp(prefix="crm-test-")
-    env = dict(os.environ, CRM_DATA_DIR=data, CRM_BACKUP_HOURS="0")
+    env = dict(os.environ, CRM_DATA_DIR=data, CRM_BACKUP_HOURS="0", CRM_SHEET_SCHEDULER="0")
     env.pop("CRM_HTTPS", None)
     print(f"\n=== {name}")
     r = subprocess.run([sys.executable, os.path.join(HERE, name), PROJECT], env=env, cwd=PROJECT,

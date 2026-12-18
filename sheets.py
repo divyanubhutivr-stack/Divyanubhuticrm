@@ -1,31 +1,49 @@
-"""Google Sheets: connect a sheet by its link, import new rows as leads (or Super Admin tasks), and keep syncing.
+"""Google Sheets / online Excel: connect a sheet by its link, import new rows as leads (or Super Admin tasks), keep syncing.
 
 How it works
-- The sheet must be shared as "Anyone with the link - Viewer" (or "File - Share - Publish to web").
-  No Google login or API key is needed: the CRM downloads the sheet as CSV.
-- Only docs.google.com links are accepted (nothing else on the internet is fetched).
+- Google Sheets must be shared as "Anyone with the link - Viewer" (or "File - Share - Publish to web").
+  No Google login or API key is needed: the CRM downloads each tab as CSV.
+- Excel files work when they are online: OneDrive / SharePoint ("Anyone with the link can view") or an .xlsx in
+  Google Drive. Every worksheet is a tab. A file kept only on someone's computer cannot sync.
+- Only these Google / Microsoft addresses are fetched (redirects elsewhere are refused).
 - Each row is imported once. Leads are matched on phone number, so a lead already in the CRM is never doubled;
   editing a row in the sheet later does not change the CRM.
-- "Auto-sync" runs in the background every 15 min / 1 h / 6 h / 24 h while the CRM is in use.
+- Every tab can become its own lead list ("Sheet name · Tab name"), with its own caller if wanted.
+- Auto-sync: a background clock in the server checks every minute. "Every day" sheets sync once a day at the
+  time chosen (default 09:00), even when nobody is using the CRM. Admins get a pop-up with what was added.
 """
+import base64
 import csv
 import hashlib
 import io
 import json
+import os
 import re
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import html as _html
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import abort, flash, redirect, render_template, request, url_for
 
 core = None
 TARGETS = {"leads": "Leads (Business development)", "tasks": "My tasks (Super Admin)"}
-EVERY = {0: "Manual only", 15: "Every 15 minutes", 60: "Every hour", 360: "Every 6 hours", 1440: "Once a day"}
+EVERY = {0: "Manual only", 15: "Every 15 minutes", 60: "Every hour", 360: "Every 6 hours", 1440: "Every day at a set time"}
+DAILY = 1440
+DEFAULT_AT = "09:00"
 MAX_BYTES = 5 * 1024 * 1024
+MAX_XLSX = 15 * 1024 * 1024
 _last_check = [0.0]
+_sched = {"started": False}
+SCHEDULER_ON = os.environ.get("CRM_SHEET_SCHEDULER", "1") != "0"
+LINK_HELP = ("Paste a Google Sheets link (https://docs.google.com/spreadsheets/…) or an online Excel link "
+             "from OneDrive, SharePoint or Google Drive.")
+# hosts an Excel download may come from or be redirected to
+DL_DOMAINS = ("sharepoint.com", "onedrive.live.com", "1drv.ms", "1drv.com", "onedrive.com", "livefilestore.com",
+              "drive.google.com", "drive.usercontent.google.com", "googleusercontent.com", "docs.google.com")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sheet_sources (
@@ -49,6 +67,16 @@ CREATE TABLE IF NOT EXISTS sheet_rows (
     row_key   TEXT NOT NULL,
     PRIMARY KEY (source_id, row_key)
 );
+CREATE TABLE IF NOT EXISTS sheet_sync_log (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id INTEGER NOT NULL REFERENCES sheet_sources(id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    auto      INTEGER NOT NULL DEFAULT 0,
+    added     INTEGER NOT NULL DEFAULT 0,
+    status    TEXT,
+    detail    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sheet_sync_log_at ON sheet_sync_log(at);
 """
 
 
@@ -151,6 +179,137 @@ def fetch_rows(url):
 
 
 # --------------------------------------------------------------------------
+# online Excel (OneDrive / SharePoint / .xlsx in Google Drive)
+# --------------------------------------------------------------------------
+def _host_ok(url):
+    p = urllib.parse.urlsplit(url)
+    host = (p.hostname or "").lower()
+    return p.scheme == "https" and any(host == d or host.endswith("." + d) for d in DL_DOMAINS)
+
+
+def _drive_file_id(url):
+    m = re.search(r"/(?:file/)?d/([A-Za-z0-9_-]{20,})", urllib.parse.urlsplit(url).path)
+    if not m:
+        m = re.search(r"[?&]id=([A-Za-z0-9_-]{20,})", url)
+    return m.group(1) if m else None
+
+
+def link_kind(url):
+    """'google' (a Google Sheet) or 'excel' (an .xlsx file online). ValueError for anything else."""
+    url = (url or "").strip()
+    p = urllib.parse.urlsplit(url)
+    host = (p.hostname or "").lower()
+    if p.scheme != "https" or not host:
+        raise ValueError(LINK_HELP)
+    if host == "docs.google.com" and p.path.startswith("/spreadsheets/"):
+        if "rtpof=true" in (p.query or "") and _drive_file_id(url):     # an .xlsx opened in Google Sheets
+            return "excel"
+        _sheet_id(url)
+        return "google"
+    if host == "drive.google.com" and _drive_file_id(url):
+        return "excel"
+    if host in ("1drv.ms", "onedrive.live.com") or host.endswith(".sharepoint.com"):
+        return "excel"
+    raise ValueError(LINK_HELP)
+
+
+def _excel_download_urls(url):
+    p = urllib.parse.urlsplit(url)
+    host = (p.hostname or "").lower()
+    if host in ("docs.google.com", "drive.google.com"):
+        return [f"https://drive.google.com/uc?export=download&id={_drive_file_id(url)}"]
+    q = [(k, v) for k, v in urllib.parse.parse_qsl(p.query, keep_blank_values=True) if k.lower() != "download"]
+    with_dl = urllib.parse.urlunsplit((p.scheme, p.netloc, p.path, urllib.parse.urlencode(q + [("download", "1")]), ""))
+    if host.endswith(".sharepoint.com"):
+        return [with_dl]
+    share = base64.urlsafe_b64encode(url.encode()).decode().rstrip("=")
+    out = [f"https://api.onedrive.com/v1.0/shares/u!{share}/root/content", with_dl]
+    qd = dict(q)
+    if host == "onedrive.live.com" and (qd.get("resid") or qd.get("id")):
+        out.insert(0, "https://onedrive.live.com/download?" + urllib.parse.urlencode(
+            {k: v for k, v in (("resid", qd.get("resid") or qd.get("id")), ("authkey", qd.get("authkey"))) if v}))
+    return out
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _host_ok(newurl):
+            raise urllib.error.HTTPError(newurl, code, "redirect outside Google / Microsoft refused", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_SafeRedirect)
+_wb_cache = {}
+
+
+def fetch_workbook(url):
+    """Download an online .xlsx and return [(worksheet name, rows)], blank rows kept. Cached for 2 minutes."""
+    hit = _wb_cache.get(url)
+    if hit and time.time() - hit[0] < 120:
+        return hit[1]
+    body, last_err = None, None
+    for dl in _excel_download_urls(url):
+        try:
+            req = urllib.request.Request(dl, headers={"User-Agent": "Mozilla/5.0 (DivyanubhutiCRM)"})
+            with _opener.open(req, timeout=40) as r:
+                data = r.read(MAX_XLSX + 1)
+        except Exception as e:      # try the next way of downloading
+            last_err = e
+            continue
+        if len(data) > MAX_XLSX:
+            raise ValueError("The Excel file is too big (over 15 MB). Split it into smaller files.")
+        if data[:2] == b"PK":
+            body = data
+            break
+    if body is None:
+        core.log.info("excel download failed for %s: %s", url[:80], last_err)
+        raise ValueError("Could not download the Excel file. Share it as “Anyone with the link can view” "
+                         "(OneDrive / SharePoint / Google Drive) and paste that link. Only .xlsx files work.")
+    from openpyxl import load_workbook
+    try:
+        wb = load_workbook(io.BytesIO(body), read_only=True, data_only=True)
+        book = [(ws.title[:100], [[core._cell(c) for c in row] for row in ws.iter_rows(values_only=True)])
+                for ws in wb.worksheets]
+    except Exception as e:
+        raise ValueError("That file could not be opened as an Excel (.xlsx) file.") from e
+    _wb_cache.clear()
+    _wb_cache[url] = (time.time(), book)
+    return book
+
+
+def get_tabs(url):
+    """Tabs of a Google Sheet or worksheets of an Excel file: [{'gid': .., 'name': ..}]."""
+    if link_kind(url) == "excel":
+        return [dict(gid=str(i), name=name) for i, (name, _rows) in enumerate(fetch_workbook(url))]
+    return list_tabs(url)
+
+
+def read_tab(url, tab):
+    """All rows of one tab (None = the tab in the link / the first worksheet)."""
+    if link_kind(url) == "excel":
+        book = fetch_workbook(url)
+        if not book:
+            return []
+        if tab:
+            for name, rows in book:
+                if name == tab["name"]:
+                    return rows
+            i = core.to_int(tab.get("gid"), -1)
+            if 0 <= i < len(book):
+                return book[i][1]
+            raise ValueError(f"The worksheet “{tab['name']}” is no longer in the file.")
+        return book[0][1]
+    return fetch_csv(tab_csv_url(url, tab["gid"]) if tab else csv_url(url))
+
+
+def link_label(url):
+    try:
+        return "Excel file" if link_kind(url) == "excel" else "Google Sheet"
+    except ValueError:
+        return "Sheet"
+
+
+# --------------------------------------------------------------------------
 # which tabs / rows / columns
 # --------------------------------------------------------------------------
 def col_index(letters):
@@ -182,19 +341,37 @@ def settings_of(src):
     except ValueError:
         tabs = []
     return dict(tabs=tabs, header_row=int(get("header_row", -1)), first_row=int(get("first_row", 0)),
-                last_row=int(get("last_row", 0)), col_from=get("col_from", "") or "", col_to=get("col_to", "") or "")
+                last_row=int(get("last_row", 0)), col_from=get("col_from", "") or "", col_to=get("col_to", "") or "",
+                split=bool(get("split_tabs", 0)), sync_at=get("sync_at", "") or DEFAULT_AT)
+
+
+def auto_header_row(rows):
+    """Row number (1-based) of the heading row among the first 15 filled rows, or 0 if none looks like headings.
+    Skips title rows such as “December leads” above the real headings."""
+    filled = 0
+    for i, r in enumerate(rows, start=1):
+        if not any(c for c in r):
+            continue
+        filled += 1
+        if filled > 15:
+            break
+        m = core._map_headers(r)
+        if ("phone" in m or len(m) >= 2) and not any(core._is_phone(c) for c in r):
+            return i
+    return 0
 
 
 def select_rows(rows, st):
     """Apply header row / first row / last row / columns. Returns (header or None, data rows without blanks).
-    header_row: -1 = find it automatically (old behaviour), 0 = no heading row, n = row n."""
+    header_row: -1 = find it automatically, 0 = no heading row, n = row n."""
     c0 = col_index(st["col_from"]) or 0
     c1 = col_index(st["col_to"])
     cut = lambda r: r[c0:(c1 + 1) if c1 is not None else None]
     h = st["header_row"]
     if h == -1:
-        data = [cut(r) for r in rows if any(c for c in r)]
-        return "auto", data
+        h = auto_header_row([cut(r) for r in rows])
+        if not h:
+            return "auto", [cut(r) for r in rows if any(c for c in r)]
     header = cut(rows[h - 1]) if 0 < h <= len(rows) else None
     first = max(st["first_row"] or (h + 1 if h > 0 else 1), h + 1 if h > 0 else 1)
     last = st["last_row"] or len(rows)
@@ -203,10 +380,31 @@ def select_rows(rows, st):
 
 
 def tab_links(src_url, st):
-    """[(label, csv link)] for every tab this sheet should read."""
+    """[(label, csv link)] for every tab this sheet should read (Google Sheets only)."""
     if st["tabs"]:
         return [(t["name"], tab_csv_url(src_url, t["gid"])) for t in st["tabs"]]
     return [("", csv_url(src_url))]
+
+
+def tab_list_name(src, st, tab):
+    """The lead list a tab's leads go into: its own name if set, else “Sheet · Tab” when tabs are split."""
+    base = (src["batch"] or src["name"]) if src else ""
+    if tab and (tab.get("list") or "").strip():
+        return tab["list"].strip()[:80]
+    if tab and st["split"] and len(st["tabs"]) > 1:
+        return f"{base} · {tab['name']}"[:80]
+    return base
+
+
+def lists_of(src):
+    """Lead lists this sheet fills, in tab order."""
+    st = settings_of(src)
+    out = []
+    for t in (st["tabs"] or [None]):
+        n = tab_list_name(src, st, t)
+        if n and n not in out:
+            out.append(n)
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -220,7 +418,7 @@ def _seen(db, sid):
     return {r[0] for r in db.execute("SELECT row_key FROM sheet_rows WHERE source_id=?", (sid,))}
 
 
-def _sync_leads(db, src, rows, has_header=None):
+def _sync_leads(db, src, rows, has_header=None, batch=None, allot=None, tab=""):
     width = max(len(r) for r in rows)
     rows = [r + [""] * (width - len(r)) for r in rows][:20000]
     if has_header is None:
@@ -230,6 +428,14 @@ def _sync_leads(db, src, rows, has_header=None):
     if "phone" not in mapping:
         raise ValueError("No phone number column found. Add a column called “Phone” or “Mobile”.")
     recs = core._import_records(dict(rows=rows, has_header=has_header, mapping=mapping))
+    # columns the CRM has no field for are kept as they are, in the lead's notes
+    used = {int(v) for v in mapping.values()}
+    extra = [(i, h.strip()) for i, h in enumerate(rows[0]) if has_header and i not in used and h.strip()]
+    body = rows[1:] if has_header else rows
+    batch = batch if batch is not None else (src["batch"] or src["name"])
+    allot = allot or src["allot"]
+    what = link_label(src["url"])
+    where = f"{what} “{src['name']}”" + (f", tab “{tab}”" if tab else "")
     seen = _seen(db, src["id"])
     team = {m["id"]: m["full_name"] for m in core.team_members("stage1")}
     by_name = {v.lower(): k for k, v in team.items()}
@@ -246,24 +452,29 @@ def _sync_leads(db, src, rows, has_header=None):
         if r["status"] not in ("ok", "warn") or core.find_duplicate(r["phone"]):
             continue
         owner = None
-        if src["allot"] == "even" and load:
+        if allot == "even" and load:
             owner = min(load, key=lambda k: (load[k], team[k]))
-        elif src["allot"] == "sheet":
+        elif allot == "sheet":
             owner = by_name.get((r["owner"] or "").lower())
-        elif src["allot"].isdigit() and int(src["allot"]) in team:
-            owner = int(src["allot"])
+        elif allot.isdigit() and int(allot) in team:
+            owner = int(allot)
         if owner:
             load[owner] = load.get(owner, 0) + 1
+        notes = r["notes"] or ""
+        if extra and r["i"] < len(body):
+            row = body[r["i"]]
+            more = "\n".join(f"{h}: {row[i]}" for i, h in extra if i < len(row) and row[i].strip())
+            notes = (notes + "\n" + more).strip() if more else notes
         cur = db.execute(
             """INSERT INTO leads (name, phone, alt_phone, email, city, state, source, location_type, budget,
                    temperature, notes, batch, stage1_owner_id, allotted_at, created_by, created_at, updated_at)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (r["name"] or f"Lead {r['phone']}", r["phone"], r["alt_phone"], r["email"], r["city"], r["state"],
-             r["source"] or "Google Sheet", r["location_type"], r["budget"], r["temperature"], r["notes"],
-             src["batch"] or src["name"], owner, ts if owner else None, src["created_by"], ts, ts))
+             r["source"] or what, r["location_type"], r["budget"], r["temperature"], notes[:5000],
+             batch or None, owner, ts if owner else None, src["created_by"], ts, ts))
         db.execute("INSERT INTO activities (lead_id, user_id, kind, text, created_at) VALUES (?,?,?,?,?)",
                    (cur.lastrowid, src["created_by"], "created",
-                    f"Added from Google Sheet “{src['name']}”" + (f" and allotted to {team[owner]}" if owner else ""), ts))
+                    f"Added from {where}" + (f" and allotted to {team[owner]}" if owner else ""), ts))
         added += 1
     return added
 
@@ -314,18 +525,27 @@ def _sync_tasks(db, src, rows):
     return added
 
 
-def sync(src_id):
-    """Run one sync. Returns (added, message). Safe to call from a background thread inside an app context."""
+def sync(src_id, auto=False):
+    """Run one sync. Returns (added, message). Safe to call from a background thread inside an app context.
+    auto=True marks a scheduled run (used for the once-a-day clock and the admins' pop-up summary)."""
     db = core.get_db()
     src = db.execute("SELECT * FROM sheet_sources WHERE id=?", (src_id,)).fetchone()
     if src is None:
         return 0, "Not found"
+    per_list = {}
     try:
         st = settings_of(src)
         added, notes = 0, []
-        for label, link in tab_links(src["url"], st):
-            header, data = select_rows(fetch_csv(link), st)
+        for tab in (st["tabs"] or [None]):
+            label = tab["name"] if tab else ""
             where = f"Tab “{label}”: " if label else ""
+            try:
+                header, data = select_rows(read_tab(src["url"], tab), st)
+            except ValueError as e:
+                if len(st["tabs"]) <= 1:
+                    raise
+                notes.append(where + str(e))
+                continue
             if header == "auto":
                 rows, has_header = data, None
             else:
@@ -335,11 +555,16 @@ def sync(src_id):
                 continue
             try:
                 if src["target"] == "leads":
-                    added += _sync_leads(db, src, rows, has_header)
+                    lst = tab_list_name(src, st, tab)
+                    n = _sync_leads(db, src, rows, has_header, batch=lst, allot=(tab or {}).get("allot") or None,
+                                    tab=label)
+                    if n:
+                        per_list[lst] = per_list.get(lst, 0) + n
                 else:
                     if has_header is False:
                         raise ValueError("Tasks need a heading row (Task, Notes, Due date …).")
-                    added += _sync_tasks(db, src, rows)
+                    n = _sync_tasks(db, src, rows)
+                added += n
             except ValueError as e:
                 if len(st["tabs"]) <= 1:
                     raise
@@ -350,36 +575,82 @@ def sync(src_id):
     except Exception:
         core.log.exception("sheet sync failed")
         added, msg = 0, "Something went wrong reading the sheet."
+    ts = core.now_str()
     db.execute("""UPDATE sheet_sources SET last_sync=?, last_status=?, last_added=?, total_added=total_added+? WHERE id=?""",
-               (core.now_str(), msg, added, added, src_id))
+               (ts, msg, added, added, src_id))
+    if auto:
+        db.execute("UPDATE sheet_sources SET last_auto=? WHERE id=?", (ts, src_id))
+    db.execute("INSERT INTO sheet_sync_log (source_id, at, auto, added, status, detail) VALUES (?,?,?,?,?,?)",
+               (src_id, ts, 1 if auto else 0, added, msg, json.dumps(per_list, ensure_ascii=False)))
+    db.execute("DELETE FROM sheet_sync_log WHERE at < ?", (core.fmt(core.now() - timedelta(days=60)),))
     db.commit()
     return added, msg
 
 
+def due_sources(db):
+    """Ids of sheets whose automatic sync is due now."""
+    now = core.now()
+    today, hm = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
+    due = []
+    for s in db.execute("SELECT id, every_min, last_sync, last_auto, sync_at FROM sheet_sources WHERE active=1 AND every_min>0"):
+        if s["every_min"] == DAILY:
+            if hm >= (s["sync_at"] or DEFAULT_AT) and (s["last_auto"] or "")[:10] < today:
+                due.append(s["id"])
+            continue
+        try:
+            last = datetime.strptime(s["last_sync"][:16], "%Y-%m-%d %H:%M") if s["last_sync"] else None
+        except ValueError:
+            last = None
+        if last is None or (now - last).total_seconds() >= s["every_min"] * 60:
+            due.append(s["id"])
+    return due
+
+
+def run_due():
+    """Sync every sheet that is due (inside an app context). One process at a time, thanks to a lock file."""
+    db = core.get_db()
+    if not due_sources(db):
+        return 0
+    lock = os.path.join(core.DATA_DIR, ".sheet-sync.lock")
+    if not core.ops.acquire_lock(lock, stale_seconds=1800):
+        return 0
+    try:
+        ids = due_sources(db)          # again, now that we hold the lock: another worker may have just done them
+        for sid in ids:
+            sync(sid, auto=True)
+        return len(ids)
+    finally:
+        core.ops.release_lock(lock)
+
+
+def _clock():
+    """Background clock: checks once a minute, so daily syncs happen on time even when nobody uses the CRM."""
+    while True:
+        try:
+            with core.app.app_context():
+                run_due()
+        except Exception:
+            core.log.exception("sheet clock failed")
+        time.sleep(60)
+
+
 def maybe_auto_sync():
-    """Called on requests; at most every 2 minutes checks which sheets are due and syncs them in a thread."""
+    """Called on requests. Starts the background clock once per server process (Render's health checks keep
+    requests coming, so it always starts). Without the clock, checks at most every 2 minutes in a thread."""
+    if SCHEDULER_ON:
+        if not _sched["started"]:
+            _sched["started"] = True
+            threading.Thread(target=_clock, name="sheet-clock", daemon=True).start()
+        return
     if time.time() - _last_check[0] < 120:
         return
     _last_check[0] = time.time()
-    db = core.get_db()
-    due = []
-    for s in db.execute("SELECT id, every_min, last_sync FROM sheet_sources WHERE active=1 AND every_min>0"):
-        last = datetime.strptime(s["last_sync"], "%Y-%m-%d %H:%M:%S") if s["last_sync"] else None
-        if last is None or (core.now().replace(tzinfo=None) - last).total_seconds() >= s["every_min"] * 60:
-            due.append(s["id"])
-    if not due:
-        return
-    lock = core.os.path.join(core.DATA_DIR, ".sheet-sync.lock")
-    if not core.ops.acquire_lock(lock):
+    if not due_sources(core.get_db()):
         return
 
     def run():
-        try:
-            with core.app.app_context():
-                for sid in due:
-                    sync(sid)
-        finally:
-            core.ops.release_lock(lock)
+        with core.app.app_context():
+            run_due()
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -389,13 +660,45 @@ def maybe_auto_sync():
 PREVIEW_ROWS = 12
 
 
+def ampm(hm):
+    """'09:00' -> '9:00 am', '18:30' -> '6:30 pm'."""
+    try:
+        h, m = (int(x) for x in (hm or DEFAULT_AT).split(":"))
+    except ValueError:
+        return hm or ""
+    return f"{(h % 12) or 12}:{m:02d} {'am' if h < 12 else 'pm'}"
+
+
+def _ok_allot(v, blank_ok=False):
+    v = (v or "").strip()
+    if blank_ok and not v:
+        return ""
+    return v if v in ("none", "even", "sheet") or v.isdigit() else ("" if blank_ok else "none")
+
+
+def _ok_time(v):
+    v = (v or "").strip()[:5]
+    return v if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v) else DEFAULT_AT
+
+
 def _form_settings(f, tabs_found):
     by_gid = {t["gid"]: t for t in tabs_found}
-    picked = [by_gid[g] for g in f.getlist("tab") if g in by_gid]
+    picked = []
+    for g in f.getlist("tab"):
+        if g in by_gid:
+            t = dict(gid=g, name=by_gid[g]["name"])
+            lst = core.clean(f.get(f"list_{g}"), 80)
+            al = _ok_allot(f.get(f"allot_{g}"), blank_ok=True)
+            if lst:
+                t["list"] = lst
+            if al:
+                t["allot"] = al
+            picked.append(t)
     hr = core.to_int(f.get("header_row"), 1)
     st = dict(tabs=picked, header_row=hr if -1 <= hr <= 100000 else 1,
               first_row=max(core.to_int(f.get("first_row")), 0), last_row=max(core.to_int(f.get("last_row")), 0),
-              col_from=(f.get("col_from") or "").strip().upper()[:2], col_to=(f.get("col_to") or "").strip().upper()[:2])
+              col_from=(f.get("col_from") or "").strip().upper()[:2], col_to=(f.get("col_to") or "").strip().upper()[:2],
+              split=f.get("split") == "1", sync_at=_ok_time(f.get("sync_at")))
     for k in ("col_from", "col_to"):
         if st[k] and col_index(st[k]) is None:
             st[k] = ""
@@ -414,13 +717,14 @@ def _problems(st):
     return out
 
 
-def _preview(url, st, tabs_found):
+def _preview(url, st, tabs_found, src=None, info=None):
     """For each chosen tab (or the link's tab): first rows with what will be read marked."""
     tabs = st["tabs"] or ([t for t in tabs_found if t["gid"] == url_gid(url)] or tabs_found[:1])
+    fake = dict(batch=(info or {}).get("batch") or "", name=(info or {}).get("name") or "")
     out = []
     for t in tabs[:6]:
         try:
-            rows = fetch_csv(tab_csv_url(url, t["gid"]) if t else csv_url(url))
+            rows = read_tab(url, t)
         except ValueError as e:
             out.append(dict(name=t["name"], error=str(e)))
             continue
@@ -428,7 +732,10 @@ def _preview(url, st, tabs_found):
         width = min(max((len(r) for r in rows[:PREVIEW_ROWS]), default=0), 26)
         c0 = col_index(st["col_from"]) or 0
         c1 = col_index(st["col_to"])
+        cut = lambda r: r[c0:(c1 + 1) if c1 is not None else None]
         h = st["header_row"]
+        if h == -1:
+            h = auto_header_row([cut(r) for r in rows]) or -1
         first = max(st["first_row"] or (h + 1 if h > 0 else 1), h + 1 if h > 0 else 1)
         last = st["last_row"] or len(rows)
         lines = []
@@ -436,9 +743,32 @@ def _preview(url, st, tabs_found):
             kind = ("head" if i == h else "in" if (h == -1 or first <= i <= last) and any(r) else "out")
             lines.append(dict(n=i, kind=kind, cells=[(r[j] if j < len(r) else "")[:40] for j in range(width)]))
         out.append(dict(name=t["name"] if t else "", total=len(rows), count=len(data), lines=lines,
+                        list=tab_list_name(fake, st, t) if fake["name"] else "", head_found=h if h > 0 else 0,
                         cols=[dict(letter=col_letter(j), on=(j >= c0 and (c1 is None or j <= c1))) for j in range(width)],
                         more=max(len(rows) - PREVIEW_ROWS, 0)))
     return out
+
+
+def _save_source(src, url, info, st, u):
+    """Insert or update a sheet and run its first sync. Returns (id, sync message)."""
+    db = core.get_db()
+    vals = (info["name"], url, info["target"], info["batch"] or info["name"], info["allot"], info["every_min"],
+            json.dumps(st["tabs"], ensure_ascii=False), st["header_row"], st["first_row"], st["last_row"],
+            st["col_from"], st["col_to"], 1 if st["split"] else 0, st["sync_at"])
+    if src:
+        db.execute("""UPDATE sheet_sources SET name=?, url=?, target=?, batch=?, allot=?, every_min=?, tabs=?,
+                      header_row=?, first_row=?, last_row=?, col_from=?, col_to=?, split_tabs=?, sync_at=? WHERE id=?""",
+                   vals + (src["id"],))
+        new_id = src["id"]
+        core.audit("sheet_settings", info["name"])
+    else:
+        cur = db.execute("""INSERT INTO sheet_sources (name, url, target, batch, allot, every_min, tabs, header_row,
+                            first_row, last_row, col_from, col_to, split_tabs, sync_at, created_by, created_at)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", vals + (u["id"], core.now_str()))
+        new_id = cur.lastrowid
+        core.audit("sheet_connected", f"{info['name']} → {TARGETS[info['target']]}")
+    db.commit()
+    return new_id, sync(new_id)[1]
 
 
 def setup_page():
@@ -446,6 +776,7 @@ def setup_page():
     targets = {k: v for k, v in TARGETS.items() if k == "leads" or u["role"] == "admin"}
     db = core.get_db()
     f = request.form if request.method == "POST" else request.args
+    action = f.get("action") if request.method == "POST" else ""
     src = None
     sid = core.to_int(f.get("sid"))
     if sid:
@@ -453,67 +784,69 @@ def setup_page():
         if src is None or src["target"] not in targets:
             abort(404)
     url = (f.get("url") or (src["url"] if src else "")).strip()[:500]
+    if action == "choose":        # step 1 "Choose tabs, rows & columns": show the page with the link filled in
+        return redirect(url_for("sheet_setup", url=url, name=f.get("name") or None, target=f.get("target") or None,
+                                allot=f.get("allot") or None))
     try:
-        _sheet_id(url)
-        tabs_found = list_tabs(url)
+        kind = link_kind(url)
+        tabs_found = get_tabs(url)
     except ValueError as e:
         flash(str(e), "error")
         return redirect(url_for("sheets"))
     if not tabs_found:
+        if kind == "excel":
+            flash("That Excel file has no worksheets.", "error")
+            return redirect(url_for("sheets"))
         gid = url_gid(url) or "0"
         tabs_found = [dict(gid=gid, name="The tab in your link")]
+    default_name = core.clean(f.get("name"), 80) or link_label(url)
+    if action == "quick":         # one click: every tab, headings found automatically, each tab its own list, daily
+        info = dict(name=default_name, target=f.get("target") if f.get("target") in targets else "leads",
+                    batch="", allot=_ok_allot(f.get("allot")), every_min=DAILY)
+        st = dict(tabs=[dict(gid=t["gid"], name=t["name"]) for t in tabs_found], header_row=-1, first_row=0, last_row=0,
+                  col_from="", col_to="", split=True, sync_at=_ok_time(f.get("sync_at")))
+        new_id, msg = _save_source(None, url, info, st, u)
+        n_tabs = len(tabs_found)
+        flash(f"Connected “{info['name']}”: {n_tabs} tab{'' if n_tabs == 1 else 's'}"
+              + (", each as its own list" if n_tabs > 1 and info["target"] == "leads" else "")
+              + f". New rows are added every day at {ampm(st['sync_at'])}. "
+              + f"First sync: {msg}.", "ok" if msg.startswith("OK") else "error")
+        return redirect(url_for("sheets"))
     if request.method == "POST":
         st = _form_settings(f, tabs_found)
-        info = dict(name=core.clean(f.get("name"), 80) or "Google Sheet",
+        info = dict(name=core.clean(f.get("name"), 80) or link_label(url),
                     target=f.get("target") if f.get("target") in targets else "leads",
-                    batch=core.clean(f.get("batch"), 80), allot=f.get("allot") or "none",
-                    every_min=core.to_int(f.get("every_min"), 60))
-        if not (info["allot"] in ("none", "even", "sheet") or info["allot"].isdigit()):
-            info["allot"] = "none"
+                    batch=core.clean(f.get("batch"), 80), allot=_ok_allot(f.get("allot")),
+                    every_min=core.to_int(f.get("every_min"), DAILY))
         if info["every_min"] not in EVERY:
-            info["every_min"] = 60
-        if f.get("action") == "save":
+            info["every_min"] = DAILY
+        if action == "save":
             if not st["tabs"]:
                 flash("Tick at least one tab to read.", "error")
             elif any(p.startswith("The last") for p in _problems(st)):
                 flash(" ".join(_problems(st)), "error")
             else:
-                vals = (info["name"], url, info["target"], info["batch"] or info["name"], info["allot"], info["every_min"],
-                        json.dumps(st["tabs"], ensure_ascii=False), st["header_row"], st["first_row"], st["last_row"],
-                        st["col_from"], st["col_to"])
-                if src:
-                    db.execute("""UPDATE sheet_sources SET name=?, url=?, target=?, batch=?, allot=?, every_min=?, tabs=?,
-                                  header_row=?, first_row=?, last_row=?, col_from=?, col_to=? WHERE id=?""", vals + (src["id"],))
-                    new_id = src["id"]
-                    core.audit("sheet_settings", info["name"])
-                else:
-                    cur = db.execute("""INSERT INTO sheet_sources (name, url, target, batch, allot, every_min, tabs, header_row,
-                                        first_row, last_row, col_from, col_to, created_by, created_at)
-                                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", vals + (u["id"], core.now_str()))
-                    new_id = cur.lastrowid
-                    core.audit("sheet_connected", f"{info['name']} → {TARGETS[info['target']]}")
-                db.commit()
-                added, msg = sync(new_id)
+                _new_id, msg = _save_source(src, url, info, st, u)
                 flash(("Saved. " if src else "Sheet connected. ") + f"Sync: {msg}.", "ok" if msg.startswith("OK") else "error")
                 return redirect(url_for("sheets"))
     else:
         if src:
             st = settings_of(src)
             if not st["tabs"]:
-                st["tabs"] = [t for t in tabs_found if t["gid"] == (url_gid(url) or tabs_found[0]["gid"])][:1]
-            if st["header_row"] == -1:
-                st["header_row"] = 1
+                st["tabs"] = [dict(gid=t["gid"], name=t["name"]) for t in tabs_found
+                              if t["gid"] == (url_gid(url) or tabs_found[0]["gid"])][:1]
             info = dict(name=src["name"], target=src["target"], batch=src["batch"] or "", allot=src["allot"],
                         every_min=src["every_min"])
         else:
-            gid = url_gid(url)
-            st = dict(tabs=[t for t in tabs_found if t["gid"] == gid] or tabs_found[:1], header_row=1, first_row=2,
-                      last_row=0, col_from="", col_to="")
-            info = dict(name=core.clean(f.get("name"), 80), target=f.get("target") if f.get("target") in targets else "leads",
-                        batch="", allot="none", every_min=60)
-    return render_template("sheet_setup.html", src=src, url=url, tabs_found=tabs_found, st=st, info=info,
-                           picked={t["gid"] for t in st["tabs"]}, preview=_preview(url, st, tabs_found),
-                           problems=_problems(st), targets=targets, EVERY=EVERY, callers=core.team_members("stage1"))
+            st = dict(tabs=[dict(gid=t["gid"], name=t["name"]) for t in tabs_found], header_row=-1, first_row=0,
+                      last_row=0, col_from="", col_to="", split=True, sync_at=DEFAULT_AT)
+            info = dict(name=default_name, target=f.get("target") if f.get("target") in targets else "leads",
+                        batch="", allot=_ok_allot(f.get("allot")), every_min=DAILY)
+    picked = {t["gid"]: t for t in st["tabs"]}
+    return render_template("sheet_setup.html", src=src, url=url, kind=kind, tabs_found=tabs_found, st=st, info=info,
+                           picked=picked, preview=_preview(url, st, tabs_found, src, info),
+                           problems=_problems(st), targets=targets, EVERY=EVERY, DAILY=DAILY,
+                           callers=core.team_members("stage1"))
 
 
 # --------------------------------------------------------------------------
@@ -535,7 +868,7 @@ def page():
             if not (allot in ("none", "even", "sheet") or allot.isdigit()):
                 allot = "none"
             try:
-                csv_url(url)
+                link_kind(url)
             except ValueError as e:
                 flash(str(e), "error")
                 return redirect(url_for("sheets"))
@@ -562,9 +895,11 @@ def page():
         elif action == "every":
             every = core.to_int(request.form.get("every_min"))
             if every in EVERY:
-                db.execute("UPDATE sheet_sources SET every_min=? WHERE id=?", (every, sid))
+                at = _ok_time(request.form.get("sync_at") or src["sync_at"])
+                db.execute("UPDATE sheet_sources SET every_min=?, sync_at=? WHERE id=?", (every, at, sid))
                 db.commit()
-                flash("Saved.", "ok")
+                flash(f"Saved: {src['name']} syncs " + (f"every day at {ampm(at)}." if every == DAILY
+                                                         else EVERY[every].lower() + "."), "ok")
         elif action == "delete":
             db.execute("DELETE FROM sheet_sources WHERE id=?", (sid,))
             db.commit()
@@ -573,7 +908,50 @@ def page():
         return redirect(url_for("sheets"))
     rows = db.execute(f"""SELECT * FROM sheet_sources WHERE target IN ({','.join('?' * len(targets))})
                           ORDER BY active DESC, id DESC""", list(targets)).fetchall()
-    return render_template("sheets.html", rows=rows, targets=targets, EVERY=EVERY, callers=core.team_members("stage1"))
+    counts = dict(db.execute("SELECT batch, COUNT(*) FROM leads WHERE batch IS NOT NULL GROUP BY batch").fetchall())
+    lists = {s_["id"]: [(n, counts.get(n, 0)) for n in lists_of(s_)] for s_ in rows if s_["target"] == "leads"}
+    log = db.execute(f"""SELECT g.*, s.name FROM sheet_sync_log g JOIN sheet_sources s ON s.id=g.source_id
+                         WHERE g.auto=1 AND s.target IN ({','.join('?' * len(targets))})
+                         ORDER BY g.id DESC LIMIT 14""", list(targets)).fetchall()
+    return render_template("sheets.html", rows=rows, targets=targets, EVERY=EVERY, DAILY=DAILY, lists=lists, log=log,
+                           callers=core.team_members("stage1"))
+
+
+def lead_list_groups(batches):
+    """For the Leads page: [(sheet name, [list names])] for lists filled by sheets, then ('', other lists)."""
+    db = core.get_db()
+    have, used, out = set(batches), set(), []
+    for s_ in db.execute("SELECT * FROM sheet_sources WHERE target='leads' ORDER BY name"):
+        names = [n for n in lists_of(s_) if n in have and n not in used]
+        if names:
+            used.update(names)
+            out.append((s_["name"], names))
+    rest = [b for b in batches if b not in used]
+    if rest:
+        out.append(("", rest))
+    return out
+
+
+def sheet_alerts(u, links, pop):
+    """Pop-up for admins after each automatic sync that added something (last 12 hours)."""
+    if u["role"] not in core.SALES_ADMINS:
+        return
+    since = core.fmt(core.now() - timedelta(hours=12))
+    db = core.get_db()
+    for g in db.execute("""SELECT g.id, g.added, g.detail, s.name, s.target FROM sheet_sync_log g
+                           JOIN sheet_sources s ON s.id=g.source_id
+                           WHERE g.auto=1 AND g.added>0 AND g.at>=? ORDER BY g.id DESC LIMIT 5""", (since,)):
+        if g["target"] == "tasks" and u["role"] != "admin":
+            continue
+        try:
+            per = json.loads(g["detail"] or "{}")
+        except ValueError:
+            per = {}
+        what = "task" if g["target"] == "tasks" else "lead"
+        body = " · ".join(f"{k}: {v}" for k, v in per.items()) or f"{g['added']} new {what}(s)"
+        url = url_for("leads", batch=next(iter(per))) if len(per) == 1 else url_for("sheets")
+        pop.append(dict(key=f"sh{g['id']}", title=f"📋 {g['name']}: {g['added']} new {what}{'' if g['added'] == 1 else 's'} added",
+                        body=body[:160], url=url))
 
 
 def scope_text(src):
@@ -586,7 +964,8 @@ def scope_text(src):
     cols = ""
     if st["col_from"] or st["col_to"]:
         cols = f" · columns {st['col_from'] or 'A'}–{st['col_to'] or 'end'}"
-    return f"{tabs} · {head} · {rows}{cols}"
+    split = " · each tab its own list" if st["split"] and len(st["tabs"]) > 1 and src["target"] == "leads" else ""
+    return f"{tabs} · {head} · {rows}{cols}{split}"
 
 
 def register(app_module):
@@ -598,7 +977,8 @@ def register(app_module):
         have = {r[1] for r in db.execute("PRAGMA table_info(sheet_sources)")}
         for col, ddl in (("tabs", "TEXT"), ("header_row", "INTEGER NOT NULL DEFAULT -1"),
                          ("first_row", "INTEGER NOT NULL DEFAULT 0"), ("last_row", "INTEGER NOT NULL DEFAULT 0"),
-                         ("col_from", "TEXT"), ("col_to", "TEXT")):
+                         ("col_from", "TEXT"), ("col_to", "TEXT"), ("split_tabs", "INTEGER NOT NULL DEFAULT 0"),
+                         ("sync_at", "TEXT"), ("last_auto", "TEXT")):
             if col not in have:
                 db.execute(f"ALTER TABLE sheet_sources ADD COLUMN {col} {ddl}")
         db.commit()
@@ -606,5 +986,8 @@ def register(app_module):
     core.app.add_url_rule("/sheets/setup", "sheet_setup", core.admin_required(setup_page), methods=["GET", "POST"])
     core.app.before_request(maybe_auto_sync)
     core.app.jinja_env.globals["sheet_scope"] = scope_text
+    core.app.jinja_env.globals["lead_list_groups"] = lead_list_groups
+    core.app.jinja_env.filters["ampm"] = ampm
+    core.operations.EXTRA_ALERTS.append(sheet_alerts)
     core.AUDIT_LABELS.update({"sheet_connected": "Connected a Google Sheet", "sheet_removed": "Disconnected a Google Sheet",
                              "sheet_settings": "Changed a Google Sheet's tabs / rows"})

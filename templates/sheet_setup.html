@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}Google Sheet: tabs & rows{% endblock %}
+{% block title %}{{ 'Excel file' if kind == 'excel' else 'Google Sheet' }}: tabs & rows{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><a class="small" href="{{ url_for('sheets') }}">← Google Sheets</a>
+  <div><a class="small" href="{{ url_for('sheets') }}">← Google Sheets &amp; Excel</a>
   <h1>{{ 'Change what is read' if src else 'Step 2: choose what to read' }}</h1>
   <p class="muted">Pick the tabs, the heading row, the rows and the columns. Press <b>Update preview</b> to see exactly what the CRM will read: <span class="pv-key in">green rows are read</span>, <span class="pv-key head">the purple row is the headings</span>, <span class="pv-key out">grey is skipped</span>.</p></div>
 </div>
@@ -15,13 +15,35 @@
 
   <div>
   <section class="card">
-    <h2>1. Tabs</h2>
+    <h2>1. Tabs{% if kind == 'excel' %} <span class="small muted">(worksheets)</span>{% endif %}</h2>
     <p class="small muted">Tick every tab to read. Untick the ones to leave out.</p>
     <div class="tab-picks">
       {% for t in tabs_found %}
       <label class="check-row"><input type="checkbox" name="tab" value="{{ t.gid }}" {{ 'checked' if t.gid in picked }}> {{ t.name }}</label>
       {% endfor %}
     </div>
+    {% if tabs_found|length > 1 %}
+    <div data-show-if="target=leads">
+    <label class="check-row split-row"><input type="checkbox" name="split" value="1" {{ 'checked' if st.split }}> <span><b>Each tab as its own lead list</b><br><span class="tiny muted">Lists are named “{{ info.batch or info.name or 'Sheet name' }} · Tab name”. Untick to put all tabs in one list.</span></span></label>
+    <details class="tab-lists" {{ 'open' if st.tabs|selectattr('list', 'defined')|list or st.tabs|selectattr('allot', 'defined')|list }}>
+      <summary class="small">Name a tab’s list yourself, or send a tab to its own caller</summary>
+      <div class="tab-list-grid">
+        <span class="tiny muted">Tab</span><span class="tiny muted">List name</span><span class="tiny muted">New leads go to</span>
+        {% for t in tabs_found %}{% set p = picked.get(t.gid, {}) %}
+        <span class="small">{{ t.name }}</span>
+        <input name="list_{{ t.gid }}" maxlength="80" value="{{ p.list or '' }}" placeholder="Automatic" aria-label="List name for {{ t.name }}">
+        <select name="allot_{{ t.gid }}" aria-label="Who gets leads from {{ t.name }}">
+          <option value="">Same as the whole sheet</option>
+          <option value="none" {{ 'selected' if p.allot == 'none' }}>Nobody: wait to allot</option>
+          <option value="even" {{ 'selected' if p.allot == 'even' }}>Share evenly</option>
+          <option value="sheet" {{ 'selected' if p.allot == 'sheet' }}>“Owner” column</option>
+          {% for c in callers %}<option value="{{ c.id }}" {{ 'selected' if p.allot == c.id|string }}>{{ c.full_name }}</option>{% endfor %}
+        </select>
+        {% endfor %}
+      </div>
+    </details>
+    </div>
+    {% endif %}
   </section>
 
   <section class="card">
@@ -58,7 +80,8 @@
       <label>Add rows as<select name="target">{% for k, v in targets.items() %}<option value="{{ k }}" {{ 'selected' if info.target == k }}>{{ v }}</option>{% endfor %}</select></label>
       {% else %}<input type="hidden" name="target" value="leads">{% endif %}
       <div class="stack" data-show-if="target=leads">
-        <label>List name for these leads (optional)<input name="batch" maxlength="80" value="{{ info.batch }}" placeholder="Same as the name"></label>
+        <label>List name for these leads (optional)<input name="batch" maxlength="80" value="{{ info.batch }}" placeholder="Same as the name">
+          <span class="hint">With “each tab as its own list”, this is the first part of every list name.</span></label>
         <label>Allot new leads to<select name="allot">
           <option value="none">Nobody: wait in “Waiting to allot”</option>
           <option value="even" {{ 'selected' if info.allot == 'even' }}>Share evenly between First Impression callers</option>
@@ -67,6 +90,8 @@
         </select></label>
       </div>
       <label>Check for new rows<select name="every_min">{% for k, v in EVERY.items() %}<option value="{{ k }}" {{ 'selected' if k == info.every_min }}>{{ v }}</option>{% endfor %}</select></label>
+      <label data-show-if="every_min={{ DAILY }}">Time of the daily sync<input type="time" name="sync_at" value="{{ st.sync_at }}">
+        <span class="hint">Runs on the server every day at this time, even if nobody is using the CRM.</span></label>
     </div>
   </section>
   </div>
@@ -76,7 +101,8 @@
     <div class="card-head"><h2>Preview</h2><button class="btn small ghost" name="action" value="preview">⟳ Update preview</button></div>
     {% for p in problems %}<p class="notice warn small">{{ p }}</p>{% endfor %}
     {% for t in preview %}
-      <h3 class="pv-title">{{ t.name }}{% if not t.error %} <span class="small muted">· {{ t.count }} row{{ '' if t.count == 1 else 's' }} will be read (of {{ t.total }})</span>{% endif %}</h3>
+      <h3 class="pv-title">{{ t.name }}{% if not t.error %} <span class="small muted">· {{ t.count }} row{{ '' if t.count == 1 else 's' }} will be read (of {{ t.total }}){% if st.header_row == -1 and t.head_found %} · headings found in row {{ t.head_found }}{% endif %}</span>{% endif %}</h3>
+      {% if t.list and info.target == 'leads' %}<p class="tiny muted pv-list">→ list 📋 {{ t.list }}</p>{% endif %}
       {% if t.error %}<p class="notice error small">{{ t.error }}</p>{% else %}
       <div class="table-wrap pv-wrap">
         <table class="pv">
