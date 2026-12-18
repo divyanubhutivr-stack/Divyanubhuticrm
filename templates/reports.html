@@ -44,7 +44,7 @@
     <tbody>
     {% for r in per_member %}
       <tr>
-        <td><span class="who">{{ ui.avatar(r.full_name, 'sm') }} {{ r.full_name }}</span><div class="tiny muted">{{ ROLES[r.role] }}</div></td>
+        <td><span class="who">{{ ui.avatar(r.full_name, 'sm') }} {{ r.full_name }}</span><div class="tiny muted">{{ ROLES[r.role] }}{% if r.removed_at %} · <span class="chip tiny">left the team</span>{% elif not r.is_active %} · switched off{% endif %}</div></td>
         <td class="num"><b>{{ r.calls }}</b></td>
         <td class="num">{{ r.people }}</td>
         <td class="num">{{ r.reached }}</td>

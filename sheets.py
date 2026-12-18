@@ -31,7 +31,7 @@ from flask import abort, flash, redirect, render_template, request, url_for
 
 core = None
 TARGETS = {"leads": "Leads (Business development)", "tasks": "My tasks (Super Admin)"}
-EVERY = {0: "Manual only", 15: "Every 15 minutes", 60: "Every hour", 360: "Every 6 hours", 1440: "Every day at a set time"}
+EVERY = {0: "Manual only", 15: "Every 15 minutes", 60: "Every hour", 360: "Every 6 hours", 1440: "Every day"}
 DAILY = 1440
 DEFAULT_AT = "09:00"
 MAX_BYTES = 5 * 1024 * 1024

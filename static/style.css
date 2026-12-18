@@ -1332,7 +1332,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .list-groups { padding: 10px 14px; margin-bottom: 12px; }
 .list-groups summary { cursor: pointer; }
 .list-group > span:first-child { min-width: 120px; }
-.time-in { width: auto; }
+.time-in { width: 116px; min-width: 116px; flex: 0 0 auto; }
+.sheet-item .link-actions { flex-wrap: wrap; }
 .sync-log-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
 .sync-log-row:first-of-type { border-top: 0; }
 .bad-text { color: #B42318; }
@@ -1343,3 +1344,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .tab-list-grid input, .tab-list-grid select { min-width: 0; }
 .pv-list { margin: -4px 0 6px; }
 @media (max-width: 640px) { .tab-list-grid { grid-template-columns: 1fr 1fr; } .tab-list-grid > span.small { grid-column: 1 / -1; font-weight: 600; } .tab-list-grid > span.tiny { display: none; } }
+.work-list { margin: 6px 0 8px; padding-left: 18px; }
+.work-list li { margin: 3px 0; }
+.delete-forever { margin-top: 14px; }
+.delete-forever summary { cursor: pointer; color: var(--muted, #667); }

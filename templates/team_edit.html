@@ -2,10 +2,17 @@
 {% import "_ui.html" as ui with context %}
 {% block title %}{{ u.full_name }}{% endblock %}
 {% block content %}
-<a class="back" href="{{ url_for('team') }}">← Team</a>
+<a class="back" href="{{ url_for('team', removed=1 if u.removed_at else None) }}">← Team</a>
 <div class="page-head">
   <div class="who big">{{ ui.avatar(u.full_name, 'lg') }}<span><h1>{{ u.full_name }}</h1><span class="chip role r-{{ u.role }}">{{ ROLES[u.role] }}</span> <span class="muted small">last login {{ u.last_login|nicedt if u.last_login else 'never' }}</span></span></div>
 </div>
+{% if u.removed_at %}
+<div class="card removed-banner">
+  <div><b>Removed from the team on {{ u.removed_at|nicedt }}</b>{% if removed_by %} by {{ removed_by.full_name }}{% endif %}{% if u.removed_reason %} · “{{ u.removed_reason }}”{% endif %}.
+  <span class="small muted">They can't sign in. Their {{ work.calls }} calls and their history stay in the reports under their name.</span></div>
+  <form method="post" data-confirm="Bring {{ u.full_name }} back to the team? They can sign in again."><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button name="action" value="restore" class="btn small">↺ Bring back</button></form>
+</div>
+{% endif %}
 
 <div class="grid g-2">
   <section class="card">
@@ -13,13 +20,13 @@
     <form method="post" class="stack">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="save">
       <label>Full name<input name="full_name" value="{{ u.full_name }}" required></label>
-      <label>Login ID<input name="username" value="{{ u.username }}" required pattern="[A-Za-z0-9._\-]{3,40}" autocapitalize="none"></label>
+      <label>Login ID<input name="username" value="{{ u.username }}" required pattern="[A-Za-z0-9._\-]+( [A-Za-z0-9._\-]+)*" minlength="3" maxlength="40" autocapitalize="none"></label>
       <label>New password <span class="muted">(leave empty to keep the current one)</span><input name="password" type="text" minlength="8" autocomplete="new-password" placeholder="8+ characters, not easy to guess"></label>
       {% if u.id != me.id %}<label class="check small"><input type="checkbox" name="must_change" value="1" checked> They must choose their own password at next sign-in</label>{% endif %}
       <label>Mobile<input name="phone" value="{{ u.phone or '' }}" inputmode="tel"></label>
       {% if u.id != me.id %}
       <label>Category<select name="role">{% for r, label in choices.items() %}<option value="{{ r }}" {{ 'selected' if u.role == r }}>{{ label }}</option>{% endfor %}</select></label>
-      <label class="check"><input type="checkbox" name="active" {{ 'checked' if u.active }}> Login is switched on</label>
+      {% if not u.removed_at %}<label class="check"><input type="checkbox" name="active" {{ 'checked' if u.active }}> Login is switched on</label><p class="hint">Untick for a short break. When someone leaves, use “Remove from the team” below.</p>{% endif %}
       {% if u.role != 'admin' %}<label class="check small"><input type="checkbox" name="confirm_admin"> Yes, give full Super Admin access (only needed when changing the category to Super Admin)</label>{% endif %}
       {% else %}<input type="hidden" name="active" value="1"><p class="muted small">This is your own login — your category and access can't be changed here.</p>{% endif %}
       <button class="btn primary">Save</button>
@@ -46,15 +53,28 @@
     </section>
     {% endif %}
 
-    {% if u.role not in ('admin', 'bd_admin') %}
+    {% macro work_list() %}
+      <ul class="work-list small">
+        {% if u.role in ('stage1', 'stage2') %}<li><b>{{ work.leads }}</b> lead{{ '' if work.leads == 1 else 's' }} they still work{% if work.followups %}, with <b>{{ work.followups }}</b> follow-up{{ '' if work.followups == 1 else 's' }} booked{% if work.overdue %} ({{ work.overdue }} due or overdue){% endif %}{% endif %}</li>{% endif %}
+        {% if work.meetings %}<li><b>{{ work.meetings }}</b> upcoming field meeting{{ '' if work.meetings == 1 else 's' }}</li>{% endif %}
+        {% if work.opps %}<li><b>{{ work.opps }}</b> open opportunit{{ 'y' if work.opps == 1 else 'ies' }}</li>{% endif %}
+        {% if work.tasks %}<li><b>{{ work.tasks }}</b> open task{{ '' if work.tasks == 1 else 's' }}</li>{% endif %}
+        {% if work.sheets %}<li><b>{{ work.sheets }}</b> Google Sheet{{ '' if work.sheets == 1 else 's' }} that send{{ 's' if work.sheets == 1 }} new leads to them</li>{% endif %}
+      </ul>
+      <p class="tiny muted">Each lead keeps its full history: every call, note, recording and transcript. The history shows “Handed over from {{ u.full_name }} to …”. Calls they made{% if work.won %} and the {{ work.won }} lead{{ '' if work.won == 1 else 's' }} they already passed on or converted{% endif %} stay credited to {{ u.full_name }} in the reports.</p>
+    {% endmacro %}
+
+    {% if u.role not in ('admin', 'bd_admin') and not u.removed_at %}
     <section class="card">
-      <h2>Leads</h2>
+      <h2>Leads &amp; work</h2>
       <p><b>{{ active_count }}</b> active leads. <a href="{{ url_for('leads', owner=u.id) }}">See them →</a></p>
-      {% if active_count and same_role %}
+      {% if work.moves and same_role %}
+      <p class="small">Hand over all their open work to someone else in {{ ROLES[u.role] }}:</p>
+      {{ work_list() }}
       <form method="post" class="row-inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="move">
-        <select name="to_user" aria-label="Move to">{% for o in same_role %}<option value="{{ o.id }}">{{ o.full_name }}</option>{% endfor %}</select>
-        <button class="btn" data-confirm="Move all active leads to the selected person?">Move all active leads</button>
+        <select name="to_user" aria-label="Hand over to">{% for o in same_role %}<option value="{{ o.id }}">{{ o.full_name }}</option>{% endfor %}</select>
+        <button class="btn" data-confirm="Hand over all open work of {{ u.full_name }} to the selected person?">Hand over all work</button>
       </form>
       {% endif %}
     </section>
@@ -74,11 +94,35 @@
       <form method="post" data-confirm="Log {{ u.full_name }} out on every device?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button name="action" value="signout" class="btn small">⏏ Log out everywhere</button></form>
     </section>
 
-    {% if u.id != me.id %}
-    <section class="card danger-zone">
-      <h2>Remove</h2>
-      <p class="small muted">When someone leaves, untick “Login is switched on” — their history stays. Deleting is only possible for logins that never had leads or calls.</p>
-      <form method="post" data-confirm="Delete this login permanently?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><button class="btn danger small">Delete login</button></form>
+    {% if u.id != me.id and not u.removed_at %}
+    <section class="card danger-zone" id="remove">
+      <h2>Remove from the team</h2>
+      <p class="small muted">For someone who has left. Their login stops working at once, they disappear from the team and from allotment lists, and nothing is deleted: their calls and history stay in the reports. You can bring them back later.</p>
+      <form method="post" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if work.moves %}
+          <p class="small"><b>{{ u.full_name }} still has:</b></p>
+          {{ work_list() }}
+          {% if same_role %}
+          <label>Hand all of it over to<select name="to_user" required>
+            <option value="">Choose a person…</option>
+            {% for o in same_role %}<option value="{{ o.id }}">{{ o.full_name }}</option>{% endfor %}
+          </select></label>
+          {% else %}
+          <p class="notice warn small">There is nobody else in {{ ROLES[u.role] }} to take over. Add the new person on the Team page first.</p>
+          {% endif %}
+        {% else %}
+          <p class="small">{{ u.full_name }} has no open work to hand over.</p>
+        {% endif %}
+        <label>Reason <span class="muted small">(optional)</span><input name="reason" maxlength="200" placeholder="e.g. Resigned, last day 18 Dec"></label>
+        <button class="btn danger" name="action" value="remove" {{ 'disabled' if work.moves and not same_role }}
+          data-confirm="Remove {{ u.full_name }} from the team{{ ' and hand over their work' if work.moves }}? They can no longer sign in.">✕ {{ 'Hand over & remove' if work.moves else 'Remove from the team' }}</button>
+      </form>
+      <details class="small delete-forever">
+        <summary>Delete the login completely</summary>
+        <p class="small muted">Only possible for logins that never had leads or calls (for example one made by mistake).</p>
+        <form method="post" data-confirm="Delete this login permanently?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><button class="btn danger small ghost">Delete login</button></form>
+      </details>
     </section>
     {% endif %}
   </div>

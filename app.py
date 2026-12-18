@@ -3119,9 +3119,12 @@ def reports():
               COALESCE(SUM(c.recording IS NOT NULL),0) AS recs,
               COUNT(DISTINCT CASE WHEN c.result<>'Note' THEN c.lead_id END) AS people,
               (SELECT COUNT(*) FROM activities a WHERE a.user_id=u.id AND a.kind='transfer' AND a.created_at>=:s AND a.created_at<:e) AS transfers,
-              (SELECT COUNT(*) FROM activities a WHERE a.user_id=u.id AND a.kind='won' AND a.created_at>=:s AND a.created_at<:e) AS wins
+              (SELECT COUNT(*) FROM activities a WHERE a.user_id=u.id AND a.kind='won' AND a.created_at>=:s AND a.created_at<:e) AS wins,
+              u.active AS is_active, u.removed_at
            FROM users u LEFT JOIN calls c ON c.user_id=u.id AND c.created_at>=:s AND c.created_at<:e
-           WHERE u.active=1 AND u.role IN ('stage1','stage2','stage3') GROUP BY u.id ORDER BY calls DESC, u.full_name""", rng).fetchall()
+           WHERE u.role IN ('stage1','stage2','stage3') GROUP BY u.id
+           HAVING u.active=1 OR calls>0 OR transfers>0 OR wins>0
+           ORDER BY calls DESC, u.full_name""", rng).fetchall()
 
     results = db.execute("""SELECT result, COUNT(*) n FROM calls WHERE result<>'Note' AND created_at>=:s AND created_at<:e
                             GROUP BY result ORDER BY n DESC""", rng).fetchall()
@@ -3733,7 +3736,112 @@ def team():
            FROM users u WHERE u.role IN ({','.join('?' * len(shown))}) ORDER BY u.active DESC,
               CASE u.role WHEN 'admin' THEN 0 WHEN 'bd_admin' THEN 1 WHEN 'stage1' THEN 2 ELSE 3 END, u.full_name""",
         (today_str(), *shown)).fetchall()
-    return render_template("team.html", users=users, module_total=len(training_modules()), choices=role_choices())
+    show_removed = request.args.get("removed") == "1"
+    n_removed = sum(1 for u_ in users if u_["removed_at"])
+    users = [u_ for u_ in users if bool(u_["removed_at"]) == show_removed]
+    return render_template("team.html", users=users, module_total=len(training_modules()), choices=role_choices(),
+                           show_removed=show_removed, n_removed=n_removed)
+
+
+def _table_exists(name):
+    return get_db().execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
+
+
+def _sheet_allots(uid):
+    """Connected sheets (or single tabs) that send new leads to this person: [(sheet id, tabs json or None)]."""
+    if not _table_exists("sheet_sources"):
+        return []
+    out = []
+    for s_ in get_db().execute("SELECT id, allot, tabs FROM sheet_sources"):
+        try:
+            tabs = json.loads(s_["tabs"] or "[]")
+        except ValueError:
+            tabs = []
+        if s_["allot"] == str(uid) or any(t.get("allot") == str(uid) for t in tabs):
+            out.append(s_["id"])
+    return out
+
+
+def work_of(user):
+    """Everything a person still has to do (moved by “hand over”), and what stays credited to them."""
+    db = get_db()
+    uid = user["id"]
+    one = lambda sql, *a: db.execute(sql, a).fetchone()[0]
+    w = dict(leads=0, followups=0, overdue=0, meetings=0, opps=0, tasks=0, sheets=0, calls=0, won=0)
+    ns = now_str()
+    if user["role"] == "stage1":
+        open_sql = "stage1_owner_id=? AND (phase='stage1' OR (phase='lost' AND stage2_owner_id IS NULL))"
+        w["leads"] = one(f"SELECT COUNT(*) FROM leads WHERE {open_sql}", uid)
+        w["followups"] = one("SELECT COUNT(*) FROM leads WHERE stage1_owner_id=? AND phase='stage1' AND next_action_at IS NOT NULL", uid)
+        w["overdue"] = one("SELECT COUNT(*) FROM leads WHERE stage1_owner_id=? AND phase='stage1' AND next_action_at<=?", uid, ns)
+        w["won"] = one("SELECT COUNT(*) FROM leads WHERE stage1_owner_id=? AND phase IN ('transfer','stage2','won')", uid)
+    elif user["role"] == "stage2":
+        w["leads"] = one("SELECT COUNT(*) FROM leads WHERE stage2_owner_id=? AND phase IN ('transfer','stage2','lost')", uid)
+        w["followups"] = one("SELECT COUNT(*) FROM leads WHERE stage2_owner_id=? AND phase='stage2' AND next_action_at IS NOT NULL", uid)
+        w["overdue"] = one("SELECT COUNT(*) FROM leads WHERE stage2_owner_id=? AND phase='stage2' AND next_action_at<=?", uid, ns)
+        w["won"] = one("SELECT COUNT(*) FROM leads WHERE stage2_owner_id=? AND phase='won'", uid)
+    w["meetings"] = one("SELECT COUNT(*) FROM field_meetings WHERE field_user_id=? AND status='scheduled'", uid)
+    if _table_exists("opp_items"):
+        w["opps"] = one("""SELECT COUNT(*) FROM opp_items WHERE owner_id=? AND stage IN
+                           ('new','contacted','meeting','proposal','negotiation','hold')""", uid)
+    if _table_exists("admin_tasks"):
+        w["tasks"] = one("SELECT COUNT(*) FROM admin_tasks WHERE owner_id=? AND status<>'done'", uid)
+    w["sheets"] = len(_sheet_allots(uid))
+    w["calls"] = one("SELECT COUNT(*) FROM calls WHERE user_id=? AND result<>'Note'", uid)
+    w["moves"] = w["leads"] + w["meetings"] + w["opps"] + w["tasks"] + w["sheets"]
+    return w
+
+
+def hand_over(user, target):
+    """Move all open work from user to target. Calls, notes, recordings and converted leads stay credited
+    to the person who did them; every moved lead's history says it was handed over. Returns a summary dict."""
+    db = get_db()
+    uid, to, ts = user["id"], target["id"], now_str()
+    note = f"Handed over from {user['full_name']} to {target['full_name']}"
+    done = dict(leads=0, meetings=0, opps=0, tasks=0, sheets=0)
+    if user["role"] in ("stage1", "stage2"):
+        if user["role"] == "stage1":
+            col, where = "stage1_owner_id", "stage1_owner_id=? AND (phase='stage1' OR (phase='lost' AND stage2_owner_id IS NULL))"
+        else:
+            col, where = "stage2_owner_id", "stage2_owner_id=? AND phase IN ('transfer','stage2','lost')"
+        ids = [r[0] for r in db.execute(f"SELECT id FROM leads WHERE {where}", (uid,))]
+        for lead_id in ids:
+            db.execute(f"UPDATE leads SET {col}=?, updated_at=? WHERE id=?", (to, ts, lead_id))
+            log_activity(lead_id, "allot", note)
+        done["leads"] = len(ids)
+    for m in db.execute("SELECT id, lead_id FROM field_meetings WHERE field_user_id=? AND status='scheduled'", (uid,)).fetchall():
+        db.execute("UPDATE field_meetings SET field_user_id=? WHERE id=?", (to, m["id"]))
+        log_activity(m["lead_id"], "allot", note + " (field meeting)")
+        done["meetings"] += 1
+    if _table_exists("opp_items"):
+        done["opps"] = db.execute("""UPDATE opp_items SET owner_id=?, updated_at=? WHERE owner_id=? AND stage IN
+                                     ('new','contacted','meeting','proposal','negotiation','hold')""", (to, ts, uid)).rowcount
+    if _table_exists("admin_tasks"):
+        done["tasks"] = db.execute("UPDATE admin_tasks SET owner_id=?, updated_at=? WHERE owner_id=? AND status<>'done'",
+                                   (to, ts, uid)).rowcount
+    for sid in _sheet_allots(uid):
+        s_ = db.execute("SELECT allot, tabs FROM sheet_sources WHERE id=?", (sid,)).fetchone()
+        try:
+            tabs = json.loads(s_["tabs"] or "[]")
+        except ValueError:
+            tabs = []
+        for t in tabs:
+            if t.get("allot") == str(uid):
+                t["allot"] = str(to)
+        db.execute("UPDATE sheet_sources SET allot=?, tabs=? WHERE id=?",
+                   (str(to) if s_["allot"] == str(uid) else s_["allot"], json.dumps(tabs, ensure_ascii=False) if tabs else s_["tabs"], sid))
+        done["sheets"] += 1
+    return done
+
+
+def handover_text(d):
+    parts = [(d["leads"], "lead"), (d["meetings"], "field meeting"), (d["opps"], "opportunit"),
+             (d["tasks"], "task"), (d["sheets"], "Google Sheet allotment")]
+    out = []
+    for n, word in parts:
+        if n:
+            out.append(f"{n} {word}" + (("ies" if n != 1 else "y") if word.endswith("opportunit") else ("" if n == 1 else "s")))
+    return ", ".join(out) or "nothing open"
 
 
 @app.route("/team/<int:uid>", methods=["GET", "POST"])
@@ -3758,6 +3866,8 @@ def team_edit(uid):
             password = request.form.get("password") or ""
             if uid == me["id"]:
                 role, active = me["role"], 1     # don't lock yourself out
+            if user["removed_at"]:
+                active = 0                         # use “Bring back” to undo a removal
             if not full_name or not USERNAME_RE.match(username):
                 flash("Enter a name and a login ID (3+ letters or numbers).", "error")
             elif db.execute("SELECT 1 FROM users WHERE username=? AND id<>?", (username, uid)).fetchone():
@@ -3783,27 +3893,47 @@ def team_edit(uid):
                 audit("user_updated", f"{username}: " + (", ".join(changes) or "details"))
                 flash("Saved." + (" The new password works from now on." if password else ""), "ok")
                 return redirect(url_for("team"))
-        elif action == "move":
+        elif action in ("move", "remove"):
+            remove = action == "remove"
             to = to_int(request.form.get("to_user"))
-            target = db.execute("SELECT * FROM users WHERE id=? AND active=1", (to,)).fetchone()
-            if not target or target["role"] != user["role"] or user["role"] in SALES_ADMINS:
-                flash("Choose someone from the same category.", "error")
-            elif user["role"] == "stage3":
-                n = db.execute("UPDATE field_meetings SET field_user_id=? WHERE field_user_id=? AND status='scheduled'",
-                               (to, uid)).rowcount
-                db.commit()
-                audit("leads_moved", f"{n} field meetings from {user['username']} to {target['username']}")
-                flash(f"Moved {n} upcoming meetings to {target['full_name']}.", "ok")
+            target = db.execute("SELECT * FROM users WHERE id=? AND active=1 AND removed_at IS NULL", (to,)).fetchone() if to else None
+            w = work_of(user)
+            if uid == me["id"]:
+                flash("You can't remove your own login.", "error")
+            elif remove and user["removed_at"]:
+                flash(f"{user['full_name']} has already been removed.", "error")
+            elif target and (target["id"] == uid or target["role"] != user["role"]):
+                flash("Choose someone from the same category to take over.", "error")
+            elif w["moves"] and not target:
+                flash(f"{user['full_name']} still has {handover_text(dict(leads=w['leads'], meetings=w['meetings'], opps=w['opps'], tasks=w['tasks'], sheets=w['sheets']))}. "
+                      "Choose who takes over their work.", "error")
+            elif remove and user["role"] == "admin" and not db.execute(
+                    "SELECT 1 FROM users WHERE role='admin' AND active=1 AND id<>?", (uid,)).fetchone():
+                flash("This is the only Super Admin, so it can't be removed.", "error")
             else:
-                col = "stage1_owner_id" if user["role"] == "stage1" else "stage2_owner_id"
-                ph = "stage1" if user["role"] == "stage1" else "stage2"
-                ids = [r[0] for r in db.execute(f"SELECT id FROM leads WHERE {col}=? AND phase=?", (uid, ph))]
-                for lead_id in ids:
-                    db.execute(f"UPDATE leads SET {col}=?, updated_at=? WHERE id=?", (to, now_str(), lead_id))
-                    log_activity(lead_id, "allot", f"Moved from {user['full_name']} to {target['full_name']}")
+                done = hand_over(user, target) if target else dict(leads=0, meetings=0, opps=0, tasks=0, sheets=0)
+                moved = handover_text(done)
+                if remove:
+                    reason = clean(request.form.get("reason"), 200)
+                    db.execute("UPDATE users SET active=0, removed_at=?, removed_by=?, removed_reason=? WHERE id=?",
+                               (now_str(), me["id"], reason or None, uid))
+                    end_sessions(uid)
                 db.commit()
-                audit("leads_moved", f"{len(ids)} from {user['username']} to {target['username']}")
-                flash(f"Moved {len(ids)} active leads to {target['full_name']}.", "ok")
+                if target:
+                    audit("work_handed_over", f"{user['username']} → {target['username']}: {moved}")
+                if remove:
+                    audit("user_removed", f"{user['username']}" + (f" ({reason})" if reason else ""))
+                    flash(f"{user['full_name']} has been removed from the team and can no longer sign in."
+                          + (f" {moved[0].upper() + moved[1:]} moved to {target['full_name']}." if target and moved != "nothing open" else "")
+                          + " Their calls and history stay in the reports under their name.", "ok")
+                    return redirect(url_for("team"))
+                flash(f"Handed over to {target['full_name']}: {moved}.", "ok")
+        elif action == "restore" and user["removed_at"]:
+            db.execute("UPDATE users SET active=1, removed_at=NULL, removed_by=NULL, removed_reason=NULL WHERE id=?", (uid,))
+            db.commit()
+            audit("user_restored", user["username"])
+            flash(f"{user['full_name']} is back on the team and can sign in again. Work that was handed over stays with the new person "
+                  "(move leads back from the Leads page if needed).", "ok")
         elif action == "temp_password" and uid != me["id"]:
             tmp = temp_password()
             set_password(uid, tmp, True)
@@ -3851,7 +3981,12 @@ def team_edit(uid):
                 return redirect(url_for("team"))
         return redirect(url_for("team_edit", uid=uid))
 
-    same_role = [m for m in team_members(user["role"]) if m["id"] != uid] if user["role"] not in SALES_ADMINS else []
+    if user["role"] in SALES_ROLES:
+        same_role = [m for m in team_members(user["role"]) if m["id"] != uid and not m["removed_at"]]
+    else:
+        same_role = db.execute("SELECT * FROM users WHERE role=? AND active=1 AND removed_at IS NULL AND id<>? ORDER BY full_name",
+                               (user["role"], uid)).fetchall()
+    removed_by = db.execute("SELECT full_name FROM users WHERE id=?", (user["removed_by"],)).fetchone() if user["removed_by"] else None
     active_count = 0
     if user["role"] == "stage3":
         active_count = db.execute("SELECT COUNT(*) FROM field_meetings WHERE field_user_id=? AND status='scheduled'",
@@ -3861,7 +3996,7 @@ def team_edit(uid):
         active_count = db.execute(f"SELECT COUNT(*) FROM leads WHERE {col}=? AND phase=?",
                                   (uid, "stage1" if user["role"] == "stage1" else "stage2")).fetchone()[0]
     return render_template("team_edit.html", choices=role_choices(), u=user, same_role=same_role, active_count=active_count,
-                           st=training_state(uid))
+                           st=training_state(uid), work=work_of(user), removed_by=removed_by)
 
 
 # ==========================================================================
@@ -3916,7 +4051,7 @@ def robots():
 # Admin: security log & backups
 # ==========================================================================
 AUDIT_LABELS = {
-    "recording_access": "Changed who can record calls", "leads_bulk_deleted": "Leads deleted in bulk", "user_removed": "Removed from the team",
+    "recording_access": "Changed who can record calls", "leads_bulk_deleted": "Leads deleted in bulk", "work_handed_over": "Handed over someone's work", "user_removed": "Removed from the team",
     "user_restored": "Brought back to the team", "admin_reset_from_server": "Super Admin login reset on the server",
     "login_wrong_team": "Login on the wrong team page",
     "opp_added": "Opportunity added", "opp_edited": "Opportunity edited", "opp_stage": "Opportunity stage changed",

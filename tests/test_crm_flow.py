@@ -557,6 +557,62 @@ with app.app_context():
     assert crm.get_db().execute("SELECT status FROM field_meetings WHERE id=?", (mid3,)).fetchone()[0] == "cancelled"
 check(admin, "/field", "admin"); check(admin, f"/field/{mid}", "admin"); check(admin, f"/team/{ravi_id}", "admin")
 print("FIELD ok")
+# remove a caller who left and hand over all their work (leads, follow-ups, sheet allotment); calls stay credited
+with app.app_context():
+    d = crm.get_db()
+    ids = {r_["username"]: r_["id"] for r_ in d.execute("SELECT id, username FROM users")}
+    rahul_id, sneha_id, neha_id, vikram_id = ids["rahul"], ids["sneha"], ids["neha"], ids["vikram"]
+    r_open = d.execute("SELECT COUNT(*) FROM leads WHERE stage1_owner_id=? AND phase='stage1'", (rahul_id,)).fetchone()[0]
+    r_calls = d.execute("SELECT COUNT(*) FROM calls WHERE user_id=?", (rahul_id,)).fetchone()[0]
+    s_before = d.execute("SELECT COUNT(*) FROM leads WHERE stage1_owner_id=? AND phase='stage1'", (sneha_id,)).fetchone()[0]
+    one_lead = d.execute("SELECT id FROM leads WHERE stage1_owner_id=? AND phase='stage1' LIMIT 1", (rahul_id,)).fetchone()[0]
+    d.execute("UPDATE leads SET next_action_at='2000-01-01 10:00' WHERE id=?", (one_lead,))
+    d.execute("UPDATE sheet_sources SET allot=? WHERE name='Website'", (str(rahul_id),)); d.commit()
+assert r_open > 0, "demo data: rahul should have leads"
+r = admin.get(f"/team/{rahul_id}"); assert b"Hand over &amp; remove" in r.data and b"due or overdue" in r.data, r.data[-3000:]
+r = admin.post(f"/team/{rahul_id}", data=dict(csrf=atok, action="remove", reason="Resigned"))      # no one chosen
+with app.app_context():
+    assert crm.get_db().execute("SELECT removed_at FROM users WHERE id=?", (rahul_id,)).fetchone()[0] is None
+assert admin.post(f"/team/{rahul_id}", data=dict(csrf=atok, action="remove", to_user=str(neha_id))).status_code == 302   # other category
+with app.app_context():
+    assert crm.get_db().execute("SELECT removed_at FROM users WHERE id=?", (rahul_id,)).fetchone()[0] is None
+r = admin.post(f"/team/{rahul_id}", data=dict(csrf=atok, action="remove", to_user=str(sneha_id), reason="Resigned"))
+assert r.status_code == 302 and r.headers["Location"].endswith("/team")
+with app.app_context():
+    d = crm.get_db()
+    u_ = d.execute("SELECT active, removed_at, removed_reason FROM users WHERE id=?", (rahul_id,)).fetchone()
+    assert u_["active"] == 0 and u_["removed_at"] and u_["removed_reason"] == "Resigned", dict(u_)
+    assert d.execute("SELECT COUNT(*) FROM leads WHERE stage1_owner_id=? AND phase='stage1'", (rahul_id,)).fetchone()[0] == 0
+    assert d.execute("SELECT COUNT(*) FROM leads WHERE stage1_owner_id=? AND phase='stage1'", (sneha_id,)).fetchone()[0] == s_before + r_open
+    assert d.execute("SELECT stage1_owner_id, next_action_at FROM leads WHERE id=?", (one_lead,)).fetchone()[:] == (sneha_id, "2000-01-01 10:00")
+    assert d.execute("SELECT COUNT(*) FROM activities WHERE lead_id=? AND text LIKE 'Handed over from Rahul Mehta to Sneha Patel%'", (one_lead,)).fetchone()[0] == 1
+    assert d.execute("SELECT COUNT(*) FROM calls WHERE user_id=?", (rahul_id,)).fetchone()[0] == r_calls        # calls stay his
+    assert d.execute("SELECT allot FROM sheet_sources WHERE name='Website'").fetchone()[0] == str(sneha_id)
+c = app.test_client(); c.get("/login")
+with c.session_transaction() as s_: t_ = s_["csrf"]
+assert c.post("/login", data=dict(username="rahul", password="demo123", csrf=t_)).status_code != 302    # can't sign in
+r = admin.get("/team"); assert f'/team/{rahul_id}"'.encode() not in r.data and b"who left the team" in r.data
+r = admin.get("/team?removed=1"); assert f'/team/{rahul_id}"'.encode() in r.data and b"Left " in r.data
+if r_calls:
+    r = admin.get("/reports?start=2000-01-01"); assert b"Rahul Mehta" in r.data and b"left the team" in r.data
+r = admin.get(f"/team/{rahul_id}"); assert b"Bring back" in r.data
+r = admin.get(f"/team/{sneha_id}"); assert r.status_code == 200 and f'<option value="{rahul_id}"'.encode() not in r.data   # removed people can't receive work
+admin.post(f"/team/{rahul_id}", data=dict(csrf=atok, action="restore"))
+with app.app_context():
+    assert crm.get_db().execute("SELECT active, removed_at FROM users WHERE id=?", (rahul_id,)).fetchone()[:] == (1, None)
+# hand over only (stays on the team): a closer's open leads move, converted ones stay credited
+with app.app_context():
+    d = crm.get_db()
+    n_open = d.execute("SELECT COUNT(*) FROM leads WHERE stage2_owner_id=? AND phase IN ('transfer','stage2','lost')", (neha_id,)).fetchone()[0]
+    n_won = d.execute("SELECT COUNT(*) FROM leads WHERE stage2_owner_id=? AND phase='won'", (neha_id,)).fetchone()[0]
+    n_meet = d.execute("SELECT COUNT(*) FROM field_meetings WHERE field_user_id=? AND status='scheduled'", (neha_id,)).fetchone()[0]
+admin.post(f"/team/{neha_id}", data=dict(csrf=atok, action="move", to_user=str(vikram_id)))
+with app.app_context():
+    d = crm.get_db()
+    assert d.execute("SELECT COUNT(*) FROM leads WHERE stage2_owner_id=? AND phase IN ('transfer','stage2','lost')", (neha_id,)).fetchone()[0] == 0
+    assert d.execute("SELECT COUNT(*) FROM leads WHERE stage2_owner_id=? AND phase='won'", (neha_id,)).fetchone()[0] == n_won
+    assert d.execute("SELECT active, removed_at FROM users WHERE id=?", (neha_id,)).fetchone()[:] == (1, None)
+print("HANDOVER ok", r_open, r_calls, n_open, n_won)
 # wrong password lockout
 c = app.test_client(); c.get("/login")
 with c.session_transaction() as s: t = s["csrf"]

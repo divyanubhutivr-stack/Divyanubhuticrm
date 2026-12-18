@@ -9,7 +9,12 @@
 
 <div class="grid g-team">
   <div>
-  {% for role, label in ROLES.items() if role in users|map(attribute='role')|list or role in choices %}
+  {% if show_removed %}
+  <p class="notice small">Showing people who left the team. Their calls and history stay in the reports. <a href="{{ url_for('team') }}">← Back to the team</a></p>
+  {% elif n_removed %}
+  <p class="small"><a href="{{ url_for('team', removed=1) }}">See {{ n_removed }} {{ 'person' if n_removed == 1 else 'people' }} who left the team →</a></p>
+  {% endif %}
+  {% for role, label in ROLES.items() if role in users|map(attribute='role')|list or (role in choices and not show_removed) %}
     {% set members = users|selectattr('role', 'equalto', role)|list %}
     <section class="card">
       <div class="card-head"><h2><span class="chip role r-{{ role }}">{{ label }}</span> <span class="muted small">{{ members|length }}</span></h2></div>
@@ -21,7 +26,7 @@
           {{ ui.avatar(u.full_name) }}
           <span class="m-text">
             <b>{{ u.full_name }}</b>
-            <span class="small muted">ID: {{ u.username }}{% if not u.active %} · switched off{% endif %}</span>
+            <span class="small muted">ID: {{ u.username }}{% if u.removed_at %} · <span class="chip tiny">Left {{ u.removed_at|nicedate }}</span>{% elif not u.active %} · switched off{% endif %}</span>
             {% if role not in ('admin', 'bd_admin') %}
             <span class="m-stats"><span>{{ u.active }} active</span><span>{{ u.calls_today }} calls today</span><span>{{ u.calls_total }} total</span></span>
             {% endif %}
