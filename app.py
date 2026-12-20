@@ -3182,7 +3182,8 @@ HEADER_ALIASES = {
     "city": ["city", "location", "place", "area", "town", "district"],
     "state": ["state", "region"],
     "source": ["source", "lead source", "how they found us", "campaign"],
-    "location_type": ["location type", "site type", "place type", "property type"],
+    "location_type": ["location type", "site type", "place type", "property type", "place they manage",
+                      "type of place", "type of location", "which place do you manage", "what do you manage", "business type", "venue type"],
     "budget": ["budget", "investment", "investment budget"],
     "temperature": ["temperature", "priority", "lead type", "category"],
     "owner": ["owner", "assigned to", "assigned", "team member", "handled by", "executive", "caller", "allot to"],
@@ -3207,7 +3208,7 @@ def _is_phone(value):
 
 
 def _header_key(h):
-    return re.sub(r"\s+", " ", re.sub(r"[_*:#]", " ", str(h or "")).strip().lower()).rstrip(".")
+    return re.sub(r"\s+", " ", re.sub(r"[_*:#?]", " ", str(h or "")).strip().lower()).rstrip(".")
 
 
 def _map_headers(headers):
@@ -3360,10 +3361,18 @@ def _infer_mapping(rows, mapping):
     used = set(mapping.values())
     free = [c for c in range(ncols) if c not in used]
     if "name" not in mapping:
-        namey = re.compile(r"[^\W\d_][^\d@]{1,60}", re.U)
-        cands = sorted(((share(c, lambda v: bool(namey.fullmatch(v))), -c) for c in free), reverse=True)
-        if cands and cands[0][0] >= 0.5:
-            mapping["name"] = -cands[0][1]
+        # a person's name: letters (dots, spaces) only, no "_" or "/" (form answers such as temple_/_trust),
+        # and almost every value different (a column of places or categories repeats itself)
+        namey = re.compile(r"[^\W\d_][^\d@_/|\\]{1,60}", re.U)
+
+        def distinct(col):
+            vals = [r[col].strip().lower() for r in sample if col < len(r) and r[col].strip()]
+            return len(set(vals)) / len(vals) if vals else 0
+        cands = sorted(((round(share(c, lambda v: bool(namey.fullmatch(v.strip()))), 1), round(distinct(c), 1), -c)
+                        for c in free), reverse=True)
+        cands = [x for x in cands if x[0] >= 0.5]
+        if cands:
+            mapping["name"] = -cands[0][2]
     return mapping
 
 
@@ -3407,7 +3416,7 @@ def _import_records(data):
         rec = dict(i=i, name=clean(get("name"), 200), phone=phone, raw_phone=raw_phone,
                    alt_phone=norm_phone(get("alt_phone")), email=clean(get("email"), 200),
                    city=clean(get("city"), 100), state=clean(get("state"), 100), source=clean(get("source"), 100),
-                   location_type=_match_option(get("location_type"), LOCATION_TYPES),
+                   location_type=_match_option(get("location_type"), LOCATION_TYPES, loose=True),
                    budget=_match_option(get("budget"), BUDGETS),
                    temperature=_match_option(get("temperature"), TEMPERATURES),
                    owner=clean(get("owner"), 100), notes=clean(get("notes"), 5000))
@@ -3433,13 +3442,18 @@ def _import_records(data):
     return out
 
 
-def _match_option(value, options):
+def _match_option(value, options, loose=False):
     v = re.sub(r"[^a-z0-9]", "", str(value or "").lower())
     if not v:
         return None
     for o in options:
         if re.sub(r"[^a-z0-9]", "", o.lower()) == v:
             return o
+    if loose:   # form answers such as "temple_/_trust" or "hotel_/_resort": match on a shared word
+        words = {w for w in re.split(r"[^a-z]+", str(value).lower()) if len(w) >= 4}
+        for o in options:
+            if words & {w for w in re.split(r"[^a-z]+", o.lower()) if len(w) >= 4}:
+                return o
     return None
 
 

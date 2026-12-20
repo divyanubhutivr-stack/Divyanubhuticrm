@@ -430,6 +430,10 @@ def head_key(h, i):
     return (h or "").strip().lower()[:60] or f"#{col_letter(i)}"
 
 
+_DATEY = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}")
+_PLACEY = re.compile(r"[^\W\d_][^\d@_|\\]{1,80}", re.U)
+
+
 def tab_mapping(header, data, tabmap=None):
     """Which column is which. Returns (mapping {field: col}, extras [(col, label)], choices per column).
     tabmap {head_key: field | NOTES | SKIP} holds what the admin chose; other columns are matched automatically.
@@ -437,17 +441,33 @@ def tab_mapping(header, data, tabmap=None):
     hdr = list(header or [])
     width = max([len(hdr)] + [len(r) for r in data[:400]])
     auto = core._infer_mapping(data, dict(core._map_headers(hdr)) if hdr else {})
+    blank = {}                            # columns with values but no heading: what they look like
+    for i in range(width):
+        if (hdr[i] if i < len(hdr) else "").strip() or i in auto.values():
+            continue
+        vals = [r[i].strip() for r in data[:400] if i < len(r) and r[i].strip()]
+        if len(vals) < max(1, len(data[:400]) * 0.3):
+            continue
+        share = lambda test: sum(1 for v in vals if test(v)) / len(vals)
+        if share(lambda v: bool(_DATEY.match(v))) >= 0.8:
+            blank[i] = "date"
+        elif "city" not in auto and share(lambda v: bool(_PLACEY.fullmatch(v))) >= 0.8:
+            auto["city"] = i              # e.g. Meta forms copied without headings: "Osian, Jodhpur", "Varanasi"
+        else:
+            blank[i] = "text"
     by_col = {v: f for f, v in auto.items()}
     choices = []
     for i in range(width):
         h = hdr[i] if i < len(hdr) else ""
         ch = (tabmap or {}).get(head_key(h, i))
         if ch not in core.IMPORT_FIELDS and ch not in (NOTES, SKIP):
-            ch = by_col.get(i) or (SKIP if not h.strip() or h.strip().lower() in TECH_HEADS else NOTES)
+            ch = by_col.get(i) or (NOTES if i in blank else
+                                   SKIP if not h.strip() or h.strip().lower() in TECH_HEADS else NOTES)
         choices.append(ch)
     mapping, extras = {}, []
     for i, ch in enumerate(choices):
-        label = pretty(hdr[i]) if i < len(hdr) and hdr[i].strip() else f"Column {col_letter(i)}"
+        label = (pretty(hdr[i]) if i < len(hdr) and hdr[i].strip() else
+                 "Date" if blank.get(i) == "date" else f"Column {col_letter(i)}")
         if ch in core.IMPORT_FIELDS and ch not in mapping:
             mapping[ch] = i
         elif ch != SKIP:
@@ -892,7 +912,7 @@ def _lead_preview(url, st, tabs_found, src, info):
     seen = _seen(core.get_db(), src["id"]) if src else frozenset()
     fake = dict(batch=info.get("batch") or "", name=info.get("name") or "")
     picked = {t["gid"]: t for t in st["tabs"]}
-    out, shown = [], 0
+    out, shown, phones = [], 0, {}
     for t in tabs_found:
         tab = picked.get(t["gid"])
         item = dict(gid=t["gid"], name=t["name"], on=bool(tab), tab=tab or {})
@@ -904,6 +924,12 @@ def _lead_preview(url, st, tabs_found, src, info):
                 item["error"] = str(e)
             else:
                 recs = prep["records"]
+                for r in recs:          # the same person in an earlier ticked tab is added only once
+                    if r["status"] in ("ok", "warn") and r["phone"]:
+                        if r["phone"] in phones:
+                            r.update(status="skip", reason="Also in tab “%s” (row %s): added once" % phones[r["phone"]])
+                        else:
+                            phones[r["phone"]] = (t["name"], r.get("row"))
                 item.update(prep=prep, list=tab_list_name(fake, st, tab), records=recs[:PREVIEW_LEADS],
                             more=max(len(recs) - PREVIEW_LEADS, 0),
                             n=dict(total=len(recs), ok=sum(r["status"] == "ok" for r in recs),

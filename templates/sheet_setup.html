@@ -68,8 +68,11 @@
     <label class="tab-pill {{ 'on' if t.on }}"><input type="checkbox" name="tab" value="{{ t.gid }}" {{ 'checked' if t.on }} data-autosubmit>
       {{ t.name }}{% if t.n %} <b>{{ t.n.ok + t.n.warn }}</b>{% endif %}</label>
     {% endfor %}
-    <span class="tiny muted">Tick the tabs to add. Each one is shown below.</span>
+    <span class="tiny muted">Ticked tabs are added. Untick a tab to leave it out (the page reloads).</span>
   </nav>
+  {% if not leads|selectattr('on')|list %}
+  <div class="notice warn"><b>No tab is ticked, so nothing will be added.</b> Tick at least one tab above (for example Campaign 1) to see its leads and add them.</div>
+  {% endif %}
 
   {% for t in leads if t.on %}
   <section class="card tab-sec" id="tab-{{ t.gid }}">
@@ -189,7 +192,7 @@
     <button class="btn ghost" name="action" value="preview">⟳ Update preview</button>
     {% set n_ready = leads|selectattr('n')|map(attribute='n')|map(attribute='ok')|sum + leads|selectattr('n')|map(attribute='n')|map(attribute='warn')|sum %}
     {% set n_off = unticked.values()|map('length')|sum %}{% set n_ready = n_ready - n_off %}
-    <button class="btn primary" name="action" value="save" {% if info.target == 'leads' %}data-pick-total="{{ n_ready + n_off }}" data-pick-label="{{ 'Save & add # new leads' if src else 'Add # leads & connect' }}"{% endif %}>
+    <button class="btn primary" name="action" value="save" {% if info.target == 'leads' and not leads|selectattr('on')|list %}disabled title="Tick a tab first"{% endif %} {% if info.target == 'leads' %}data-pick-total="{{ n_ready + n_off }}" data-pick-label="{{ 'Save & add # new leads' if src else 'Add # leads & connect' }}"{% endif %}>
       {% if info.target == 'leads' %}{{ ('Save & add %d new leads' if src else 'Add %d leads & connect')|format(n_ready) }}{% else %}{{ 'Save & sync now' if src else 'Connect & sync now' }}{% endif %}</button>
   </div>
 </form>

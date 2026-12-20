@@ -330,6 +330,17 @@ with app.app_context():
 assert rec["name"] == "Meena Iyer" and rec["phone"] == "9855500001" and rec["city"] == "Chennai" and rec["source"] == "Instagram", rec
 assert "What is your investment budget?: 10-15 lakh" in rec["notes"] and "Campaign name: Campaign 1" in rec["notes"], rec["notes"]
 assert "l:120345" not in rec["notes"] and "ag:1" not in rec["notes"] and "Created time: 2026-12-10 10:22" in rec["notes"], rec["notes"]
+# a copied sheet where the date, name and city columns have no heading, and "Place They Manage" holds form answers
+C1 = [["", "", "Phone Number", "Place They Manage", "", "Remarks"],
+      ["2026-11-27", "DHIRENDRA TANWAR", "917737560987", "temple_/_trust", "Osian, Jodhpur", ""],
+      ["2026-11-27", "Mukul Gupta", "918882245805", "tourist_spot", "Varanasi", ""],
+      ["2026-11-28", "Mahen Patel", "919928007188", "shop_/_mall", "Ahemdabad", ""],
+      ["2026-11-28", "Sachin", "919252774775", "hotel_/_resort", "Pushkar", ""]]
+with app.app_context():
+    recs = sheets.prepare_tab(C1, sheets.settings_of(dict(header_row=-1)), None)["records"]
+assert [r_["name"] for r_ in recs] == ["Dhirendra Tanwar", "Mukul Gupta", "Mahen Patel", "Sachin"], [r_["name"] for r_ in recs]
+assert recs[0]["city"] == "Osian, Jodhpur" and recs[0]["location_type"] == "Temple" and recs[2]["location_type"] == "Mall / Market", recs[0]
+assert "Date: 2026-11-27" in recs[0]["notes"], recs[0]["notes"]
 # bulk delete: ticked leads, then a whole list
 with app.app_context():
     d_ = crm.get_db()
