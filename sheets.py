@@ -21,6 +21,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -488,7 +489,8 @@ def _keep_caps(w):
 def tidy(v):
     """Same format for every lead: single spaces, and names written in capitals or small letters → Title Case
     (short forms such as UP, MP, NCR stay in capitals)."""
-    v = re.sub(r"\s+", " ", v or "").strip()
+    v = unicodedata.normalize("NFKC", v or "").replace("_", " ")     # 𝐻𝒶𝓇𝓈𝒽𝒶𝓁_𝒥𝒶𝒹𝒽𝒶𝓋 → Harshal Jadhav
+    v = re.sub(r"\s+", " ", v).strip()
     if v and (v.isupper() or v.islower()) and any(ch.isalpha() for ch in v):
         v = " ".join(w if _keep_caps(w) else (w[:1].upper() + w[1:].lower())
                      if w.isalpha() or "." in w or "-" in w else w for w in v.split(" "))
@@ -512,6 +514,13 @@ def prepare_tab(rows, st, tab, seen=frozenset()):
         r["key"] = _key(r["phone"]) if r["phone"] else ""
         r["name"], r["city"], r["state"] = tidy(r["name"]), tidy(r["city"]), tidy(r["state"])
         more = "\n".join(f"{h}: {pretty(row[i])}" for i, h in extras if i < len(row) and row[i].strip())
+        lt = mapping.get("location_type")
+        if lt is not None and r["location_type"] in (None, "", "Other") and lt < len(row) and row[lt].strip():
+            if re.search(r"\bother", pretty(row[lt]).lower()):
+                r["location_type"] = "Other"     # "other_commercial_space", "other+"
+            if not core._is_phone(row[lt]) and pretty(row[lt]).lower() != "other":   # keep the exact answer, e.g. "I don't have a location yet"
+                lab = pretty(hdr[lt]) if hdr and hdr[lt].strip() else "Place type"
+                more = (f"{lab}: {pretty(row[lt])}\n" + more).strip()
         if not r["source"] and plat is not None and plat < len(row):
             r["source"] = PLATFORMS.get(row[plat].strip().lower(), "")
         r["notes"] = ((r["notes"] or "") + "\n" + more).strip()[:5000] if more else (r["notes"] or "")
