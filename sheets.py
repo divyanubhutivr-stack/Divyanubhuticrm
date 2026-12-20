@@ -143,6 +143,11 @@ def list_tabs(url):
         raise ValueError("Could not open the sheet. Share it as “Anyone with the link: Viewer” and try again.") from e
     if "accounts.google.com" in final:
         raise ValueError("The sheet is private. In Google Sheets: Share → General access → “Anyone with the link” → Viewer.")
+    t = re.search(r"<title>(.*?)</title>", body, re.S | re.I)
+    if t:
+        title = re.sub(r"\s*-\s*Google (Sheets|Drive|Docs)\s*$", "", _html.unescape(t.group(1)).strip())
+        if title and title.lower() not in ("google sheets", "google drive", "sign in"):
+            _titles[url] = title[:80]
     tabs, seen = [], set()
     for name, gid in re.findall(r'\{name:\s*"((?:[^"\\]|\\.)*)",\s*pageUrl:\s*"(?:[^"\\]|\\.)*",\s*gid:\s*"(\d+)"', body):
         if gid not in seen:
@@ -240,6 +245,11 @@ class _SafeRedirect(urllib.request.HTTPRedirectHandler):
 
 _opener = urllib.request.build_opener(_SafeRedirect)
 _wb_cache = {}
+_titles = {}       # sheet link -> the file's own name, read while listing its tabs
+
+
+def sheet_title(url):
+    return _titles.get(url, "")
 
 
 def fetch_workbook(url):
@@ -379,6 +389,101 @@ def select_rows(rows, st):
     return header, [r for r in data if any(c for c in r)]
 
 
+def select_numbered(rows, st):
+    """Like select_rows but keeps sheet row numbers. Returns (header or None, header row no., [(row no., row)])."""
+    c0 = col_index(st["col_from"]) or 0
+    c1 = col_index(st["col_to"])
+    cut = lambda r: r[c0:(c1 + 1) if c1 is not None else None]
+    h = st["header_row"]
+    if h == -1:
+        h = auto_header_row([cut(r) for r in rows])
+    header = cut(rows[h - 1]) if 0 < h <= len(rows) else None
+    first = max(st["first_row"] or (h + 1 if h > 0 else 1), h + 1 if h > 0 else 1)
+    last = st["last_row"] or len(rows)
+    data = [(n, cut(r)) for n, r in enumerate(rows[first - 1:last], start=first)]
+    return header, (h if header else 0), [(n, r) for n, r in data if any(c for c in r)]
+
+
+NOTES, SKIP = "+notes", "-"
+
+
+def head_key(h, i):
+    """How a column is remembered: its heading text, or its letter when there is no heading."""
+    return (h or "").strip().lower()[:60] or f"#{col_letter(i)}"
+
+
+def tab_mapping(header, data, tabmap=None):
+    """Which column is which. Returns (mapping {field: col}, extras [(col, label)], choices per column).
+    tabmap {head_key: field | NOTES | SKIP} holds what the admin chose; other columns are matched automatically.
+    Columns that match no CRM field but have a heading are kept as they are, in the lead's notes."""
+    hdr = list(header or [])
+    width = max([len(hdr)] + [len(r) for r in data[:400]])
+    auto = core._infer_mapping(data, dict(core._map_headers(hdr)) if hdr else {})
+    by_col = {v: f for f, v in auto.items()}
+    choices = []
+    for i in range(width):
+        h = hdr[i] if i < len(hdr) else ""
+        ch = (tabmap or {}).get(head_key(h, i))
+        if ch not in core.IMPORT_FIELDS and ch not in (NOTES, SKIP):
+            ch = by_col.get(i) or (NOTES if h.strip() else SKIP)
+        choices.append(ch)
+    mapping, extras = {}, []
+    for i, ch in enumerate(choices):
+        label = hdr[i].strip() if i < len(hdr) and hdr[i].strip() else f"Column {col_letter(i)}"
+        if ch in core.IMPORT_FIELDS and ch not in mapping:
+            mapping[ch] = i
+        elif ch != SKIP:
+            extras.append((i, label))
+            if ch in core.IMPORT_FIELDS:      # the same field chosen twice: the second one goes to notes
+                choices[i] = NOTES
+    return mapping, extras, choices
+
+
+KEEP_CAPS = {"NCR", "UT", "PVT", "LTD", "LLP", "HUF", "NRI", "VR", "HQ"}
+
+
+def _keep_caps(w):
+    """Short forms that stay in capitals: two-letter ones (UP, MP, HP, JK …) except Mr / Ms / Dr, and KEEP_CAPS."""
+    return w.isupper() and ((len(w) == 2 and w not in ("MR", "MS", "DR", "SH")) or w.strip(".,") in KEEP_CAPS)
+
+
+def tidy(v):
+    """Same format for every lead: single spaces, and names written in capitals or small letters → Title Case
+    (short forms such as UP, MP, NCR stay in capitals)."""
+    v = re.sub(r"\s+", " ", v or "").strip()
+    if v and (v.isupper() or v.islower()) and any(ch.isalpha() for ch in v):
+        v = " ".join(w if _keep_caps(w) else (w[:1].upper() + w[1:].lower())
+                     if w.isalpha() or "." in w or "-" in w else w for w in v.split(" "))
+    return v
+
+
+def prepare_tab(rows, st, tab, seen=frozenset()):
+    """Everything about one tab, exactly as it will be added: header, column choices and the lead records in
+    sheet order, each with its sheet row number, key, status and notes (extra columns included)."""
+    header, head_no, numbered = select_numbered(rows, st)
+    data = [r for _n, r in numbered]
+    width = max([len(header or [])] + [len(r) for r in data] + [1])
+    data = [r + [""] * (width - len(r)) for r in data][:20000]
+    hdr = (list(header) + [""] * (width - len(header))) if header else None
+    mapping, extras, choices = tab_mapping(hdr, data, (tab or {}).get("map"))
+    recs = core._import_records(dict(rows=([hdr] if hdr else []) + data, has_header=bool(hdr), mapping=mapping)) if data else []
+    for r in recs:
+        row = data[r["i"]]
+        r["row"] = numbered[r["i"]][0]
+        r["key"] = _key(r["phone"]) if r["phone"] else ""
+        r["name"], r["city"], r["state"] = tidy(r["name"]), tidy(r["city"]), tidy(r["state"])
+        more = "\n".join(f"{h}: {row[i].strip()}" for i, h in extras if i < len(row) and row[i].strip())
+        r["notes"] = ((r["notes"] or "") + "\n" + more).strip()[:5000] if more else (r["notes"] or "")
+        r["more"] = more
+        if r["key"] and r["key"] in seen:
+            r.update(status="done", reason="Already added from this sheet")
+    heads = [(hdr[i] if hdr and hdr[i].strip() else f"Column {col_letter(i)}") for i in range(width)] if data or hdr else []
+    examples = [[r[i] for r in data[:3] if i < len(r) and r[i]] for i in range(len(heads))]
+    return dict(header=hdr, head_no=head_no, records=recs, mapping=mapping, choices=choices, heads=heads,
+                keys=[head_key(hdr[i] if hdr else "", i) for i in range(len(heads))], examples=examples,
+                ready=sum(1 for r in recs if r["status"] in ("ok", "warn")))
+
+
 def tab_links(src_url, st):
     """[(label, csv link)] for every tab this sheet should read (Google Sheets only)."""
     if st["tabs"]:
@@ -418,38 +523,29 @@ def _seen(db, sid):
     return {r[0] for r in db.execute("SELECT row_key FROM sheet_rows WHERE source_id=?", (sid,))}
 
 
-def _sync_leads(db, src, rows, has_header=None, batch=None, allot=None, tab=""):
-    width = max(len(r) for r in rows)
-    rows = [r + [""] * (width - len(r)) for r in rows][:20000]
-    if has_header is None:
-        has_header = bool(core._map_headers(rows[0])) and not any(core._is_phone(c) for c in rows[0])
-    mapping = core._map_headers(rows[0]) if has_header else {}
-    mapping = core._infer_mapping(rows[1:] if has_header else rows, mapping)
-    if "phone" not in mapping:
-        raise ValueError("No phone number column found. Add a column called “Phone” or “Mobile”.")
-    recs = core._import_records(dict(rows=rows, has_header=has_header, mapping=mapping))
-    # columns the CRM has no field for are kept as they are, in the lead's notes
-    used = {int(v) for v in mapping.values()}
-    extra = [(i, h.strip()) for i, h in enumerate(rows[0]) if has_header and i not in used and h.strip()]
-    body = rows[1:] if has_header else rows
-    batch = batch if batch is not None else (src["batch"] or src["name"])
-    allot = allot or src["allot"]
-    what = link_label(src["url"])
-    where = f"{what} “{src['name']}”" + (f", tab “{tab}”" if tab else "")
+def _sync_leads(db, src, prep, batch=None, allot=None, tab="", leave_out=()):
+    """Add the new leads of one prepared tab, one by one in sheet order. leave_out: keys the admin unticked
+    on the check page; they are remembered as done so they are never added later either."""
+    if prep["records"] and "phone" not in prep["mapping"]:
+        raise ValueError("No phone number column found. Choose the phone column under “Which column is which?”.")
     seen = _seen(db, src["id"])
     team = {m["id"]: m["full_name"] for m in core.team_members("stage1")}
     by_name = {v.lower(): k for k, v in team.items()}
     load = {k: db.execute("SELECT COUNT(*) FROM leads WHERE stage1_owner_id=? AND phase='stage1'", (k,)).fetchone()[0]
             for k in team}
+    batch = batch if batch is not None else (src["batch"] or src["name"])
+    allot = allot or src["allot"]
+    what = link_label(src["url"])
+    where = f"{what} “{src['name']}”" + (f", tab “{tab}”" if tab else "")
     ts = core.now_str()
     added = 0
-    for r in recs:
-        key = _key(r["phone"])
-        if key in seen:
+    for r in prep["records"]:          # already in sheet order
+        key = r["key"]
+        if not key or key in seen:
             continue
         db.execute("INSERT OR IGNORE INTO sheet_rows (source_id, row_key) VALUES (?,?)", (src["id"], key))
         seen.add(key)
-        if r["status"] not in ("ok", "warn") or core.find_duplicate(r["phone"]):
+        if key in leave_out or r["status"] not in ("ok", "warn") or core.find_duplicate(r["phone"]):
             continue
         owner = None
         if allot == "even" and load:
@@ -460,21 +556,17 @@ def _sync_leads(db, src, rows, has_header=None, batch=None, allot=None, tab=""):
             owner = int(allot)
         if owner:
             load[owner] = load.get(owner, 0) + 1
-        notes = r["notes"] or ""
-        if extra and r["i"] < len(body):
-            row = body[r["i"]]
-            more = "\n".join(f"{h}: {row[i]}" for i, h in extra if i < len(row) and row[i].strip())
-            notes = (notes + "\n" + more).strip() if more else notes
+        origin = f"{where} · row {r['row']}"
         cur = db.execute(
             """INSERT INTO leads (name, phone, alt_phone, email, city, state, source, location_type, budget,
-                   temperature, notes, batch, stage1_owner_id, allotted_at, created_by, created_at, updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   temperature, notes, batch, origin, stage1_owner_id, allotted_at, created_by, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (r["name"] or f"Lead {r['phone']}", r["phone"], r["alt_phone"], r["email"], r["city"], r["state"],
-             r["source"] or what, r["location_type"], r["budget"], r["temperature"], notes[:5000],
-             batch or None, owner, ts if owner else None, src["created_by"], ts, ts))
+             r["source"] or what, r["location_type"], r["budget"], r["temperature"], r["notes"],
+             batch or None, origin[:300], owner, ts if owner else None, src["created_by"], ts, ts))
         db.execute("INSERT INTO activities (lead_id, user_id, kind, text, created_at) VALUES (?,?,?,?,?)",
                    (cur.lastrowid, src["created_by"], "created",
-                    f"Added from {where}" + (f" and allotted to {team[owner]}" if owner else ""), ts))
+                    f"Added from {where} (row {r['row']})" + (f" and allotted to {team[owner]}" if owner else ""), ts))
         added += 1
     return added
 
@@ -525,9 +617,10 @@ def _sync_tasks(db, src, rows):
     return added
 
 
-def sync(src_id, auto=False):
+def sync(src_id, auto=False, leave_out=None):
     """Run one sync. Returns (added, message). Safe to call from a background thread inside an app context.
-    auto=True marks a scheduled run (used for the once-a-day clock and the admins' pop-up summary)."""
+    auto=True marks a scheduled run (used for the once-a-day clock and the admins' pop-up summary).
+    leave_out {tab gid: set of row keys} = leads the admin unticked on the check page."""
     db = core.get_db()
     src = db.execute("SELECT * FROM sheet_sources WHERE id=?", (src_id,)).fetchone()
     if src is None:
@@ -540,12 +633,30 @@ def sync(src_id, auto=False):
             label = tab["name"] if tab else ""
             where = f"Tab “{label}”: " if label else ""
             try:
-                header, data = select_rows(read_tab(src["url"], tab), st)
+                raw = read_tab(src["url"], tab)
             except ValueError as e:
                 if len(st["tabs"]) <= 1:
                     raise
                 notes.append(where + str(e))
                 continue
+            if src["target"] == "leads":
+                try:
+                    prep = prepare_tab(raw, st, tab)
+                    if not prep["records"]:
+                        notes.append(f"{where}no rows in the chosen range")
+                        continue
+                    lst = tab_list_name(src, st, tab)
+                    n = _sync_leads(db, src, prep, batch=lst, allot=(tab or {}).get("allot") or None, tab=label,
+                                    leave_out=(leave_out or {}).get((tab or {}).get("gid", ""), ()))
+                    if n:
+                        per_list[lst] = per_list.get(lst, 0) + n
+                    added += n
+                except ValueError as e:
+                    if len(st["tabs"]) <= 1:
+                        raise
+                    notes.append(where + str(e))
+                continue
+            header, data = select_rows(raw, st)
             if header == "auto":
                 rows, has_header = data, None
             else:
@@ -554,17 +665,9 @@ def sync(src_id, auto=False):
                 notes.append(f"{where}no rows in the chosen range")
                 continue
             try:
-                if src["target"] == "leads":
-                    lst = tab_list_name(src, st, tab)
-                    n = _sync_leads(db, src, rows, has_header, batch=lst, allot=(tab or {}).get("allot") or None,
-                                    tab=label)
-                    if n:
-                        per_list[lst] = per_list.get(lst, 0) + n
-                else:
-                    if has_header is False:
-                        raise ValueError("Tasks need a heading row (Task, Notes, Due date …).")
-                    n = _sync_tasks(db, src, rows)
-                added += n
+                if has_header is False:
+                    raise ValueError("Tasks need a heading row (Task, Notes, Due date …).")
+                added += _sync_tasks(db, src, rows)
             except ValueError as e:
                 if len(st["tabs"]) <= 1:
                     raise
@@ -681,12 +784,23 @@ def _ok_time(v):
     return v if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v) else DEFAULT_AT
 
 
-def _form_settings(f, tabs_found):
+def _form_settings(f, tabs_found, old_tabs=()):
     by_gid = {t["gid"]: t for t in tabs_found}
+    before = {t["gid"]: t for t in old_tabs}
     picked = []
     for g in f.getlist("tab"):
         if g in by_gid:
             t = dict(gid=g, name=by_gid[g]["name"])
+            if f.get(f"cols_{g}"):            # “Which column is which?” for this tab was on the page
+                m = {}
+                for i in range(min(core.to_int(f.get(f"cols_{g}")), 200)):
+                    k, ch = (f.get(f"key_{g}_{i}") or "")[:60], f.get(f"map_{g}_{i}") or ""
+                    if k and (ch in core.IMPORT_FIELDS or ch in (NOTES, SKIP)):
+                        m[k] = ch
+                if m:
+                    t["map"] = m
+            elif before.get(g, {}).get("map"):
+                t["map"] = before[g]["map"]
             lst = core.clean(f.get(f"list_{g}"), 80)
             al = _ok_allot(f.get(f"allot_{g}"), blank_ok=True)
             if lst:
@@ -749,7 +863,49 @@ def _preview(url, st, tabs_found, src=None, info=None):
     return out
 
 
-def _save_source(src, url, info, st, u):
+PREVIEW_LEADS = 300
+
+
+def _lead_preview(url, st, tabs_found, src, info):
+    """For the check page: every tab, and for ticked ones the leads exactly as they will be added."""
+    seen = _seen(core.get_db(), src["id"]) if src else frozenset()
+    fake = dict(batch=info.get("batch") or "", name=info.get("name") or "")
+    picked = {t["gid"]: t for t in st["tabs"]}
+    out, shown = [], 0
+    for t in tabs_found:
+        tab = picked.get(t["gid"])
+        item = dict(gid=t["gid"], name=t["name"], on=bool(tab), tab=tab or {})
+        if tab and shown < 10:
+            shown += 1
+            try:
+                prep = prepare_tab(read_tab(url, tab), st, tab, seen)
+            except ValueError as e:
+                item["error"] = str(e)
+            else:
+                recs = prep["records"]
+                item.update(prep=prep, list=tab_list_name(fake, st, tab), records=recs[:PREVIEW_LEADS],
+                            more=max(len(recs) - PREVIEW_LEADS, 0),
+                            n=dict(total=len(recs), ok=sum(r["status"] == "ok" for r in recs),
+                                   warn=sum(r["status"] == "warn" for r in recs),
+                                   done=sum(r["status"] == "done" for r in recs),
+                                   skip=sum(r["status"] == "skip" for r in recs)))
+        elif tab:
+            item["later"] = True
+        out.append(item)
+    return out
+
+
+def _leave_out(f, preview):
+    """Row keys the admin unticked on the check page, per tab."""
+    out = {}
+    for item in preview:
+        if item.get("records") is not None and f.get(f"shown_{item['gid']}"):
+            ticked = set(f.getlist(f"pick_{item['gid']}"))
+            out[item["gid"]] = {r["key"] for r in item["records"] if r["status"] in ("ok", "warn") and r["key"] not in ticked}
+    return out
+
+
+def _save_source(src, url, info, st, u, leave_out=None):
     """Insert or update a sheet and run its first sync. Returns (id, sync message)."""
     db = core.get_db()
     vals = (info["name"], url, info["target"], info["batch"] or info["name"], info["allot"], info["every_min"],
@@ -768,7 +924,7 @@ def _save_source(src, url, info, st, u):
         new_id = cur.lastrowid
         core.audit("sheet_connected", f"{info['name']} → {TARGETS[info['target']]}")
     db.commit()
-    return new_id, sync(new_id)[1]
+    return new_id, sync(new_id, leave_out=leave_out)[1]
 
 
 def setup_page():
@@ -786,7 +942,7 @@ def setup_page():
     url = (f.get("url") or (src["url"] if src else "")).strip()[:500]
     if action == "choose":        # step 1 "Choose tabs, rows & columns": show the page with the link filled in
         return redirect(url_for("sheet_setup", url=url, name=f.get("name") or None, target=f.get("target") or None,
-                                allot=f.get("allot") or None))
+                                allot=f.get("allot") or None, sync_at=f.get("sync_at") or None))
     try:
         kind = link_kind(url)
         tabs_found = get_tabs(url)
@@ -799,7 +955,7 @@ def setup_page():
             return redirect(url_for("sheets"))
         gid = url_gid(url) or "0"
         tabs_found = [dict(gid=gid, name="The tab in your link")]
-    default_name = core.clean(f.get("name"), 80) or link_label(url)
+    default_name = core.clean(f.get("name"), 80) or sheet_title(url) or link_label(url)
     if action == "quick":         # one click: every tab, headings found automatically, each tab its own list, daily
         info = dict(name=default_name, target=f.get("target") if f.get("target") in targets else "leads",
                     batch="", allot=_ok_allot(f.get("allot")), every_min=DAILY)
@@ -813,8 +969,8 @@ def setup_page():
               + f"First sync: {msg}.", "ok" if msg.startswith("OK") else "error")
         return redirect(url_for("sheets"))
     if request.method == "POST":
-        st = _form_settings(f, tabs_found)
-        info = dict(name=core.clean(f.get("name"), 80) or link_label(url),
+        st = _form_settings(f, tabs_found, settings_of(src)["tabs"] if src else ())
+        info = dict(name=core.clean(f.get("name"), 80) or sheet_title(url) or link_label(url),
                     target=f.get("target") if f.get("target") in targets else "leads",
                     batch=core.clean(f.get("batch"), 80), allot=_ok_allot(f.get("allot")),
                     every_min=core.to_int(f.get("every_min"), DAILY))
@@ -826,8 +982,12 @@ def setup_page():
             elif any(p.startswith("The last") for p in _problems(st)):
                 flash(" ".join(_problems(st)), "error")
             else:
-                _new_id, msg = _save_source(src, url, info, st, u)
-                flash(("Saved. " if src else "Sheet connected. ") + f"Sync: {msg}.", "ok" if msg.startswith("OK") else "error")
+                leave = _leave_out(f, _lead_preview(url, st, tabs_found, src, info)) if info["target"] == "leads" else {}
+                _new_id, msg = _save_source(src, url, info, st, u, leave)
+                n_left = sum(len(v) for v in leave.values())
+                flash(("Saved. " if src else f"“{info['name']}” connected. ") + f"Sync: {msg}."
+                      + (f" {n_left} unticked lead{'' if n_left == 1 else 's'} left out." if n_left else ""),
+                      "ok" if msg.startswith("OK") else "error")
                 return redirect(url_for("sheets"))
     else:
         if src:
@@ -839,12 +999,17 @@ def setup_page():
                         every_min=src["every_min"])
         else:
             st = dict(tabs=[dict(gid=t["gid"], name=t["name"]) for t in tabs_found], header_row=-1, first_row=0,
-                      last_row=0, col_from="", col_to="", split=True, sync_at=DEFAULT_AT)
+                      last_row=0, col_from="", col_to="", split=True, sync_at=_ok_time(f.get("sync_at")))
             info = dict(name=default_name, target=f.get("target") if f.get("target") in targets else "leads",
                         batch="", allot=_ok_allot(f.get("allot")), every_min=DAILY)
     picked = {t["gid"]: t for t in st["tabs"]}
+    leads_view = info["target"] == "leads"
+    leads = _lead_preview(url, st, tabs_found, src, info) if leads_view else []
+    unticked = _leave_out(f, leads) if request.method == "POST" else {}
     return render_template("sheet_setup.html", src=src, url=url, kind=kind, tabs_found=tabs_found, st=st, info=info,
-                           picked=picked, preview=_preview(url, st, tabs_found, src, info),
+                           picked=picked, title=sheet_title(url), leads=leads, unticked=unticked,
+                           preview=_preview(url, st, tabs_found, src, info) if not leads_view else [],
+                           fields=core.IMPORT_FIELDS, NOTES=NOTES, SKIP=SKIP,
                            problems=_problems(st), targets=targets, EVERY=EVERY, DAILY=DAILY,
                            callers=core.team_members("stage1"))
 
@@ -974,6 +1139,8 @@ def register(app_module):
     with core.app.app_context():
         db = core.get_db()
         db.executescript(SCHEMA)
+        if "origin" not in {r[1] for r in db.execute("PRAGMA table_info(leads)")}:
+            db.execute("ALTER TABLE leads ADD COLUMN origin TEXT")     # e.g. Google Sheet “X”, tab “Delhi” · row 4
         have = {r[1] for r in db.execute("PRAGMA table_info(sheet_sources)")}
         for col, ddl in (("tabs", "TEXT"), ("header_row", "INTEGER NOT NULL DEFAULT -1"),
                          ("first_row", "INTEGER NOT NULL DEFAULT 0"), ("last_row", "INTEGER NOT NULL DEFAULT 0"),

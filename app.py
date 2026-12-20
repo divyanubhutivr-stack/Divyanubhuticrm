@@ -2145,7 +2145,9 @@ def leads():
         where.append("l.batch = ?")
         args.append(batch)
 
-    order = QUEUE_ORDER if view in ("queue", "followup", "retry", "due", "active", "new") else "l.updated_at DESC"
+    order = QUEUE_ORDER if view in ("queue", "followup", "retry", "due", "active", "new") else "l.updated_at DESC, l.id"
+    if batch and order != QUEUE_ORDER:
+        order = "l.id"        # one list (e.g. one sheet tab): same order as the sheet / file it came from
     rows = db.execute(LEAD_SELECT + f" WHERE {' AND '.join(where) or '1=1'} ORDER BY {order} LIMIT 1000",
                       args).fetchall()
     batch_rows = db.execute("SELECT batch, COUNT(*) FROM leads WHERE batch IS NOT NULL GROUP BY batch "
@@ -3541,13 +3543,15 @@ def import_review(token):
             if owner:
                 load[owner] = load.get(owner, 0) + 1
                 per_owner[names[owner]] = per_owner.get(names[owner], 0) + 1
+            tidy = sheets.tidy
             cur = db.execute(
                 """INSERT INTO leads (name, phone, alt_phone, email, city, state, source, location_type, budget,
-                       temperature, notes, batch, stage1_owner_id, allotted_at, created_by, created_at, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (r["name"] or f"Lead {r['phone']}", r["phone"], r["alt_phone"], r["email"], r["city"], r["state"],
-                 r["source"] or default_source, r["location_type"], r["budget"], r["temperature"], r["notes"],
-                 batch, owner, ts if owner else None, current_user()["id"], ts, ts))
+                       temperature, notes, batch, origin, stage1_owner_id, allotted_at, created_by, created_at, updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (tidy(r["name"]) or f"Lead {r['phone']}", r["phone"], r["alt_phone"], r["email"], tidy(r["city"]),
+                 tidy(r["state"]), r["source"] or default_source, r["location_type"], r["budget"], r["temperature"],
+                 r["notes"], batch, f"File “{data.get('filename') or 'upload'}”"[:300],
+                 owner, ts if owner else None, current_user()["id"], ts, ts))
             log_activity(cur.lastrowid, "created",
                          f"Imported from {data['filename']} (list “{batch}”)" + (f" and allotted to {names[owner]}" if owner else ""))
             added += 1

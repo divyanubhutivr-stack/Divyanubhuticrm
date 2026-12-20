@@ -372,6 +372,8 @@
       <dt>Closer</dt><dd>{{ c.s2_name or '—' }}</dd>
       <dt>Email</dt><dd>{{ c.email or '—' }}</dd>
       <dt>Added</dt><dd>{{ c.created_at|nicedate }}</dd>
+      {% if c.batch %}<dt>List</dt><dd>📋 {{ c.batch }}</dd>{% endif %}
+      {% if c.origin %}<dt>From</dt><dd class="small">{{ c.origin }}</dd>{% endif %}
       <dt>Allotted</dt><dd>{{ c.allotted_at|nicedt if c.allotted_at else '—' }}</dd>
       <dt>Last call</dt><dd>{{ c.last_call_at|nicedt if c.last_call_at else 'never' }}{% if c.last_result %} · {{ c.last_result }}{% endif %}</dd>
     </dl>

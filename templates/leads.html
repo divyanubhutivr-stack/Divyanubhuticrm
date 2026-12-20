@@ -119,9 +119,9 @@
   {% for c in rows %}
     <tr class="{{ 'row-over' if c.next_action_at and c.next_action_at <= now_s and c.phase in ('stage1','stage2') }}">
       {% if admin %}<td><input type="checkbox" name="ids" value="{{ c.id }}" class="row-check" aria-label="Select {{ c.name }}" title="{{ 'Allot only moves First Impression leads; Delete works for any lead' if c.phase != 'stage1' }}"></td>{% endif %}
-      <td>
+      <td class="lead-cell">
         <a class="who" href="{{ url_for('lead_detail', lead_id=c.id) }}">{{ ui.avatar(c.name, 'sm') }}
-          <span><b>{{ c.name }}</b><br><span class="small muted">{{ c.phone }}{% if c.city %} · {{ c.city }}{% endif %}</span>{% if admin and c.batch and not batch %}<br><span class="tiny muted">📋 {{ c.batch }}</span>{% endif %}</span></a>
+          <span><b>{{ c.name }}</b><br><span class="small muted nowrap">{{ c.phone }}{% if c.city %} · {{ c.city }}{% endif %}</span>{% if admin and c.batch and not batch %}<br><span class="tiny muted lead-list" title="{{ c.origin or c.batch }}">📋 {{ c.batch }}</span>{% endif %}</span></a>
       </td>
       <td>{{ ui.phase_chip(c.phase, c.status) }}</td>
       <td>{{ ui.temp_chip(c.temperature) }}{% if c.budget %}<div class="small muted">{{ c.budget }}</div>{% endif %}</td>

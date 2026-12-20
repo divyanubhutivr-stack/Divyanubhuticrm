@@ -842,3 +842,25 @@
   document.addEventListener('change', refresh);
   refresh();
 })();
+
+/* ---------- Google Sheet check page: tick all per tab, live count on the Add button ---------- */
+(function () {
+  var form = document.getElementById('sheet-form');
+  if (!form) return;
+  var btn = form.querySelector('[data-pick-total]');
+  function update() {
+    if (!btn) return;
+    var off = form.querySelectorAll('.pick:not(:checked)').length;
+    var n = parseInt(btn.getAttribute('data-pick-total'), 10) - off;
+    btn.textContent = btn.getAttribute('data-pick-label').replace('#', n);
+  }
+  form.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.hasAttribute && t.hasAttribute('data-pick-all')) {
+      var sec = t.closest('section');
+      sec.querySelectorAll('.pick').forEach(function (c) { c.checked = t.checked; });
+    }
+    if (t.classList && (t.classList.contains('pick') || t.hasAttribute('data-pick-all'))) update();
+  });
+  update();
+})();

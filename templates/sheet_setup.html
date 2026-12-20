@@ -1,127 +1,196 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}{{ 'Excel file' if kind == 'excel' else 'Google Sheet' }}: tabs & rows{% endblock %}
+{% block title %}Check the leads: {{ info.name or title or 'Sheet' }}{% endblock %}
 {% block content %}
+<a class="back" href="{{ url_for('sheets') }}">← Google Sheets &amp; Excel</a>
 <div class="page-head">
-  <div><a class="small" href="{{ url_for('sheets') }}">← Google Sheets &amp; Excel</a>
-  <h1>{{ 'Change what is read' if src else 'Step 2: choose what to read' }}</h1>
-  <p class="muted">Pick the tabs, the heading row, the rows and the columns. Press <b>Update preview</b> to see exactly what the CRM will read: <span class="pv-key in">green rows are read</span>, <span class="pv-key head">the purple row is the headings</span>, <span class="pv-key out">grey is skipped</span>.</p></div>
+  <div>
+    <span class="eyebrow">{{ 'Excel file' if kind == 'excel' else 'Google Sheet' }}{% if title %} · {{ title }}{% endif %}</span>
+    <h1>{{ 'Change what is read' if src else 'Check the leads before they are added' }}</h1>
+    <p class="muted">{% if info.target == 'leads' %}Each tab is shown below exactly as its leads will appear in the CRM, in the same order as the sheet. Check the names and numbers, fix a column under <b>Which column is which?</b> if needed, untick any lead you don't want, then press <b>Add</b>.{% else %}Pick the tabs, the heading row, the rows and the columns, and check the preview.{% endif %}
+    <a href="{{ url }}" target="_blank" rel="noopener">Open the sheet ↗</a></p>
+  </div>
 </div>
 
-<form method="post" class="grid g-task sheet-setup">
+<form method="post" class="sheet-setup" id="sheet-form">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="url" value="{{ url }}">
   {% if src %}<input type="hidden" name="sid" value="{{ src.id }}">{% endif %}
 
-  <div>
+  {# ---------------- settings ---------------- #}
   <section class="card">
-    <h2>1. Tabs{% if kind == 'excel' %} <span class="small muted">(worksheets)</span>{% endif %}</h2>
-    <p class="small muted">Tick every tab to read. Untick the ones to leave out.</p>
-    <div class="tab-picks">
-      {% for t in tabs_found %}
-      <label class="check-row"><input type="checkbox" name="tab" value="{{ t.gid }}" {{ 'checked' if t.gid in picked }}> {{ t.name }}</label>
-      {% endfor %}
+    <div class="form-grid g-setup">
+      <label>Sheet name in the CRM<input name="name" maxlength="80" required value="{{ info.name }}" placeholder="e.g. Website enquiries"></label>
+      {% if targets|length > 1 %}
+      <label>Add rows as<select name="target" data-autosubmit>{% for k, v in targets.items() %}<option value="{{ k }}" {{ 'selected' if info.target == k }}>{{ v }}</option>{% endfor %}</select></label>
+      {% else %}<input type="hidden" name="target" value="leads">{% endif %}
+      {% if info.target == 'leads' %}
+      <label>Allot new leads to<select name="allot">
+        <option value="none">Nobody: wait in “Waiting to allot”</option>
+        <option value="even" {{ 'selected' if info.allot == 'even' }}>Share evenly between First Impression callers</option>
+        <option value="sheet" {{ 'selected' if info.allot == 'sheet' }}>The caller named in the sheet’s “Owner” column</option>
+        {% for c in callers %}<option value="{{ c.id }}" {{ 'selected' if info.allot == c.id|string }}>{{ c.full_name }}</option>{% endfor %}
+      </select></label>
+      {% endif %}
+      <label>Check for new rows<select name="every_min">{% for k, v in EVERY.items() %}<option value="{{ k }}" {{ 'selected' if k == info.every_min }}>{{ v }}</option>{% endfor %}</select></label>
+      <label data-show-if="every_min={{ DAILY }}">At<input type="time" name="sync_at" value="{{ st.sync_at }}"></label>
     </div>
+    {% if info.target == 'leads' %}
+    <div class="setup-row">
+      {% if tabs_found|length > 1 %}<label class="check"><input type="checkbox" name="split" value="1" {{ 'checked' if st.split }}> Each tab as its own lead list</label>{% else %}<input type="hidden" name="split" value="1">{% endif %}
+      <label class="inline-lab">List name{% if tabs_found|length > 1 %} (first part){% endif %}<input name="batch" maxlength="80" value="{{ info.batch }}" placeholder="Same as the sheet name"></label>
+    </div>
+    {% endif %}
+    <details class="adv" {{ 'open' if st.header_row != -1 or st.first_row or st.last_row or st.col_from or st.col_to or problems }}>
+      <summary class="small">Heading row, rows &amp; columns</summary>
+      <div class="form-grid g-setup">
+        <label>Heading row
+          <select name="header_row">
+            <option value="-1" {{ 'selected' if st.header_row == -1 }}>Find it for me</option>
+            <option value="0" {{ 'selected' if st.header_row == 0 }}>No heading row</option>
+            {% for n in range(1, 21) %}<option value="{{ n }}" {{ 'selected' if st.header_row == n }}>Row {{ n }}</option>{% endfor %}
+            {% if st.header_row > 20 %}<option value="{{ st.header_row }}" selected>Row {{ st.header_row }}</option>{% endif %}
+          </select></label>
+        <label>Start from row<input type="number" name="first_row" min="1" inputmode="numeric" value="{{ st.first_row or '' }}" placeholder="After the headings"></label>
+        <label>Up to row<input type="number" name="last_row" min="1" inputmode="numeric" value="{{ st.last_row or '' }}" placeholder="The last row"></label>
+        <label>From column<input name="col_from" maxlength="2" value="{{ st.col_from }}" placeholder="A" autocapitalize="characters" class="col-in"></label>
+        <label>To column<input name="col_to" maxlength="2" value="{{ st.col_to }}" placeholder="Last" autocapitalize="characters" class="col-in"></label>
+      </div>
+      <p class="hint">Leave rows empty to read to the last row (new rows added later are picked up too). Column letters are the ones at the top of the sheet.</p>
+      {% for p in problems %}<p class="notice warn small">{{ p }}</p>{% endfor %}
+    </details>
+  </section>
+
+  {% if info.target == 'leads' %}
+  {# ---------------- tabs as sections ---------------- #}
+  <nav class="tab-jump" aria-label="Tabs in this sheet">
+    {% for t in leads %}
+    <label class="tab-pill {{ 'on' if t.on }}"><input type="checkbox" name="tab" value="{{ t.gid }}" {{ 'checked' if t.on }} data-autosubmit>
+      {{ t.name }}{% if t.n %} <b>{{ t.n.ok + t.n.warn }}</b>{% endif %}</label>
+    {% endfor %}
+    <span class="tiny muted">Tick the tabs to add. Each one is shown below.</span>
+  </nav>
+
+  {% for t in leads if t.on %}
+  <section class="card tab-sec" id="tab-{{ t.gid }}">
+    <div class="tab-sec-head">
+      <div>
+        <h2>{{ t.name }}</h2>
+        {% if t.list %}<p class="small muted">→ goes to the list <b>📋 {{ t.list }}</b>{% if t.prep and t.prep.head_no %} · headings in row {{ t.prep.head_no }}{% endif %}</p>{% endif %}
+      </div>
+      {% if t.n %}
+      <div class="tab-counts">
+        <span class="chip tiny green">{{ t.n.ok }} ready</span>
+        {% if t.n.warn %}<span class="chip tiny warn">{{ t.n.warn }} to check</span>{% endif %}
+        {% if t.n.done %}<span class="chip tiny">{{ t.n.done }} already added</span>{% endif %}
+        {% if t.n.skip %}<span class="chip tiny">{{ t.n.skip }} skipped</span>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    {% if t.error %}<p class="notice error small">{{ t.error }}</p>
+    {% elif t.later %}<p class="small muted">This tab is added too. Its preview is not shown (only the first 10 ticked tabs are previewed).</p>
+    {% else %}
+    {% set prep = t.prep %}
     {% if tabs_found|length > 1 %}
-    <div data-show-if="target=leads">
-    <label class="check-row split-row"><input type="checkbox" name="split" value="1" {{ 'checked' if st.split }}> <span><b>Each tab as its own lead list</b><br><span class="tiny muted">Lists are named “{{ info.batch or info.name or 'Sheet name' }} · Tab name”. Untick to put all tabs in one list.</span></span></label>
-    <details class="tab-lists" {{ 'open' if st.tabs|selectattr('list', 'defined')|list or st.tabs|selectattr('allot', 'defined')|list }}>
-      <summary class="small">Name a tab’s list yourself, or send a tab to its own caller</summary>
-      <div class="tab-list-grid">
-        <span class="tiny muted">Tab</span><span class="tiny muted">List name</span><span class="tiny muted">New leads go to</span>
-        {% for t in tabs_found %}{% set p = picked.get(t.gid, {}) %}
-        <span class="small">{{ t.name }}</span>
-        <input name="list_{{ t.gid }}" maxlength="80" value="{{ p.list or '' }}" placeholder="Automatic" aria-label="List name for {{ t.name }}">
-        <select name="allot_{{ t.gid }}" aria-label="Who gets leads from {{ t.name }}">
-          <option value="">Same as the whole sheet</option>
-          <option value="none" {{ 'selected' if p.allot == 'none' }}>Nobody: wait to allot</option>
-          <option value="even" {{ 'selected' if p.allot == 'even' }}>Share evenly</option>
-          <option value="sheet" {{ 'selected' if p.allot == 'sheet' }}>“Owner” column</option>
-          {% for c in callers %}<option value="{{ c.id }}" {{ 'selected' if p.allot == c.id|string }}>{{ c.full_name }}</option>{% endfor %}
-        </select>
+    <div class="tab-opts">
+      <label class="inline-lab">Own list name<input name="list_{{ t.gid }}" maxlength="80" value="{{ t.tab.list or '' }}" placeholder="{{ t.list }}"></label>
+      <label class="inline-lab">New leads go to<select name="allot_{{ t.gid }}">
+        <option value="">Same as the whole sheet</option>
+        <option value="none" {{ 'selected' if t.tab.allot == 'none' }}>Nobody: wait to allot</option>
+        <option value="even" {{ 'selected' if t.tab.allot == 'even' }}>Share evenly</option>
+        <option value="sheet" {{ 'selected' if t.tab.allot == 'sheet' }}>“Owner” column</option>
+        {% for c in callers %}<option value="{{ c.id }}" {{ 'selected' if t.tab.allot == c.id|string }}>{{ c.full_name }}</option>{% endfor %}
+      </select></label>
+    </div>
+    {% endif %}
+
+    <details class="colmap-box" {{ 'open' if 'phone' not in prep.mapping or 'name' not in prep.mapping }}>
+      <summary><b>Which column is which?</b> <span class="small muted">
+        {% for f in ('name', 'phone', 'city') if f in prep.mapping %}{{ fields[f] }} = “{{ prep.heads[prep.mapping[f]] }}”{{ ' · ' if not loop.last }}{% endfor %}
+        {% if 'phone' not in prep.mapping %}<span class="bad-text">· the phone column was not found, choose it</span>{% endif %}</span></summary>
+      <input type="hidden" name="cols_{{ t.gid }}" value="{{ prep.heads|length }}">
+      <div class="colmap">
+        {% for h in prep.heads %}{% set i = loop.index0 %}{% set ch = prep.choices[i] %}
+        <div class="colbox {{ 'mapped' if ch in fields }} {{ 'key' if ch in ('name', 'phone') }}">
+          <span class="col-title">{{ h }}</span>
+          <input type="hidden" name="key_{{ t.gid }}_{{ i }}" value="{{ prep['keys'][i] }}">
+          <select name="map_{{ t.gid }}_{{ i }}" data-autosubmit aria-label="What is in {{ h }}">
+            {% for f, label in fields.items() %}<option value="{{ f }}" {{ 'selected' if ch == f }}>{{ label }}</option>{% endfor %}
+            <option value="{{ NOTES }}" {{ 'selected' if ch == NOTES }}>Keep in notes</option>
+            <option value="{{ SKIP }}" {{ 'selected' if ch == SKIP }}>— leave out —</option>
+          </select>
+          <span class="col-ex">{% for e in prep.examples[i] %}<span>{{ e|truncate(28, True, '…') }}</span>{% else %}<span class="muted">empty</span>{% endfor %}</span>
+        </div>
         {% endfor %}
       </div>
     </details>
+
+    <input type="hidden" name="shown_{{ t.gid }}" value="1">
+    <div class="table-wrap flush">
+      <table class="tbl review-tbl">
+        <thead><tr>
+          <th class="w-check"><input type="checkbox" data-pick-all checked aria-label="Tick all leads in {{ t.name }}"></th>
+          <th>Row</th><th>Name</th><th>Phone</th><th>City</th><th>Other details</th><th>Status</th>
+        </tr></thead>
+        <tbody>
+        {% for r in t.records %}
+          <tr class="rv-{{ r.status }}">
+            <td>{% if r.status in ('ok', 'warn') %}<input type="checkbox" name="pick_{{ t.gid }}" value="{{ r.key }}" class="pick" {{ '' if r.key in unticked.get(t.gid, ()) else 'checked' }} aria-label="Add {{ r.name or r.phone }}">{% endif %}</td>
+            <td class="tiny muted">{{ r.row }}</td>
+            <td>{% if r.name %}<b>{{ r.name }}</b>{% else %}<span class="muted">Lead {{ r.phone }}</span>{% endif %}</td>
+            <td class="nowrap">{{ r.phone or '—' }}{% if r.alt_phone %}<div class="tiny muted">{{ r.alt_phone }}</div>{% endif %}</td>
+            <td class="small">{{ r.city }}{% if r.state %}<span class="muted">{{ ', ' if r.city }}{{ r.state }}</span>{% endif %}</td>
+            <td class="small">
+              {% if r.email %}<div>{{ r.email }}</div>{% endif %}
+              {% for v in [r.source, r.location_type, r.budget, r.temperature] if v %}<span class="chip tiny">{{ v }}</span> {% endfor %}
+              {% if r.owner %}<span class="chip tiny plum">→ {{ r.owner }}</span>{% endif %}
+              {% if r.notes %}<div class="tiny muted pre clamp">{{ r.notes }}</div>{% endif %}
+            </td>
+            <td class="small">{% if r.status == 'ok' %}<span class="chip tiny green">✓ Ready</span>
+              {% elif r.status == 'warn' %}<span class="chip tiny warn">Check</span> {{ r.reason }}
+              {% elif r.status == 'done' %}<span class="chip tiny">Added before</span>
+              {% else %}<span class="chip tiny">Skip</span> <span class="muted">{{ r.reason }}</span>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="empty">No leads found in this tab. Check “Which column is which?” or the heading row.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
     </div>
+    {% if t.more %}<p class="tiny muted pad">… and {{ t.more }} more lead{{ '' if t.more == 1 else 's' }} below these, added the same way.</p>{% endif %}
     {% endif %}
   </section>
+  {% endfor %}
 
+  {% else %}
+  {# ---------------- tasks: tabs + raw preview ---------------- #}
   <section class="card">
-    <h2>2. Rows</h2>
-    <div class="form-grid">
-      <label>Heading row
-        <select name="header_row">
-          <option value="-1" {{ 'selected' if st.header_row == -1 }}>Find it for me</option>
-          <option value="0" {{ 'selected' if st.header_row == 0 }}>No heading row</option>
-          {% for n in range(1, 21) %}<option value="{{ n }}" {{ 'selected' if st.header_row == n }}>Row {{ n }}</option>{% endfor %}
-          {% if st.header_row > 20 %}<option value="{{ st.header_row }}" selected>Row {{ st.header_row }}</option>{% endif %}
-        </select>
-        <span class="hint">The row with titles like Name, Phone, City.</span></label>
-      <label>Start from row<input type="number" name="first_row" min="1" inputmode="numeric" value="{{ st.first_row or '' }}" placeholder="Right after the headings"></label>
-      <label>Up to row<input type="number" name="last_row" min="1" inputmode="numeric" value="{{ st.last_row or '' }}" placeholder="The last row">
-        <span class="hint">Leave empty to read to the last row. New rows added later are picked up too.</span></label>
+    <h2>Tabs</h2>
+    <div class="tab-picks">
+      {% for t in tabs_found %}<label class="check-row"><input type="checkbox" name="tab" value="{{ t.gid }}" {{ 'checked' if t.gid in picked }}> {{ t.name }}</label>{% endfor %}
     </div>
   </section>
-
   <section class="card">
-    <h2>3. Columns <span class="small muted">(optional)</span></h2>
-    <div class="form-grid">
-      <label>From column<input name="col_from" maxlength="2" value="{{ st.col_from }}" placeholder="A" autocapitalize="characters" class="col-in"></label>
-      <label>To column<input name="col_to" maxlength="2" value="{{ st.col_to }}" placeholder="Last" autocapitalize="characters" class="col-in"></label>
-    </div>
-    <p class="hint">Use the letters at the top of the sheet. Leave both empty to read every column.</p>
-  </section>
-
-  <section class="card">
-    <h2>4. Where the rows go</h2>
-    <div class="stack">
-      <label>Name<input name="name" maxlength="80" required value="{{ info.name }}" placeholder="e.g. Website enquiries"></label>
-      {% if targets|length > 1 %}
-      <label>Add rows as<select name="target">{% for k, v in targets.items() %}<option value="{{ k }}" {{ 'selected' if info.target == k }}>{{ v }}</option>{% endfor %}</select></label>
-      {% else %}<input type="hidden" name="target" value="leads">{% endif %}
-      <div class="stack" data-show-if="target=leads">
-        <label>List name for these leads (optional)<input name="batch" maxlength="80" value="{{ info.batch }}" placeholder="Same as the name">
-          <span class="hint">With “each tab as its own list”, this is the first part of every list name.</span></label>
-        <label>Allot new leads to<select name="allot">
-          <option value="none">Nobody: wait in “Waiting to allot”</option>
-          <option value="even" {{ 'selected' if info.allot == 'even' }}>Share evenly between First Impression callers</option>
-          <option value="sheet" {{ 'selected' if info.allot == 'sheet' }}>The caller named in the sheet’s “Owner” column</option>
-          {% for c in callers %}<option value="{{ c.id }}" {{ 'selected' if info.allot == c.id|string }}>{{ c.full_name }}</option>{% endfor %}
-        </select></label>
-      </div>
-      <label>Check for new rows<select name="every_min">{% for k, v in EVERY.items() %}<option value="{{ k }}" {{ 'selected' if k == info.every_min }}>{{ v }}</option>{% endfor %}</select></label>
-      <label data-show-if="every_min={{ DAILY }}">Time of the daily sync<input type="time" name="sync_at" value="{{ st.sync_at }}">
-        <span class="hint">Runs on the server every day at this time, even if nobody is using the CRM.</span></label>
-    </div>
-  </section>
-  </div>
-
-  <div>
-  <section class="card">
-    <div class="card-head"><h2>Preview</h2><button class="btn small ghost" name="action" value="preview">⟳ Update preview</button></div>
-    {% for p in problems %}<p class="notice warn small">{{ p }}</p>{% endfor %}
+    <h2>Preview</h2>
     {% for t in preview %}
-      <h3 class="pv-title">{{ t.name }}{% if not t.error %} <span class="small muted">· {{ t.count }} row{{ '' if t.count == 1 else 's' }} will be read (of {{ t.total }}){% if st.header_row == -1 and t.head_found %} · headings found in row {{ t.head_found }}{% endif %}</span>{% endif %}</h3>
-      {% if t.list and info.target == 'leads' %}<p class="tiny muted pv-list">→ list 📋 {{ t.list }}</p>{% endif %}
+      <h3 class="pv-title">{{ t.name }}{% if not t.error %} <span class="small muted">· {{ t.count }} row{{ '' if t.count == 1 else 's' }} will be read (of {{ t.total }})</span>{% endif %}</h3>
       {% if t.error %}<p class="notice error small">{{ t.error }}</p>{% else %}
-      <div class="table-wrap pv-wrap">
-        <table class="pv">
-          <thead><tr><th scope="col"><span class="sr-only">Row</span></th>{% for c in t.cols %}<th scope="col" class="{{ '' if c.on else 'out' }}">{{ c.letter }}</th>{% endfor %}</tr></thead>
-          <tbody>
-          {% for l in t.lines %}
-            <tr class="{{ l.kind }}"><th scope="row">{{ l.n }}</th>{% for v in l.cells %}<td class="{{ '' if t.cols[loop.index0].on else 'out' }}">{{ v }}</td>{% endfor %}</tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% if t.more %}<p class="tiny muted">… and {{ t.more }} more row{{ '' if t.more == 1 else 's' }} below.</p>{% endif %}
+      <div class="table-wrap pv-wrap"><table class="pv">
+        <thead><tr><th scope="col"><span class="sr-only">Row</span></th>{% for c in t.cols %}<th scope="col" class="{{ '' if c.on else 'out' }}">{{ c.letter }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for l in t.lines %}<tr class="{{ l.kind }}"><th scope="row">{{ l.n }}</th>{% for v in l.cells %}<td class="{{ '' if t.cols[loop.index0].on else 'out' }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+      </table></div>
       {% endif %}
     {% else %}<p class="empty">Tick a tab to see a preview.</p>{% endfor %}
-    {% if not preview|length < 6 %}<p class="tiny muted">Preview shows the first 6 ticked tabs; all ticked tabs are read.</p>{% endif %}
   </section>
-  <div class="sticky-save">
-    <button class="btn primary wide" name="action" value="save">{{ 'Save & sync now' if src else 'Connect & sync now' }}</button>
-  </div>
+  {% endif %}
+
+  <div class="sticky-save setup-bar">
+    <button class="btn ghost" name="action" value="preview">⟳ Update preview</button>
+    {% set n_ready = leads|selectattr('n')|map(attribute='n')|map(attribute='ok')|sum + leads|selectattr('n')|map(attribute='n')|map(attribute='warn')|sum %}
+    {% set n_off = unticked.values()|map('length')|sum %}{% set n_ready = n_ready - n_off %}
+    <button class="btn primary" name="action" value="save" {% if info.target == 'leads' %}data-pick-total="{{ n_ready + n_off }}" data-pick-label="{{ 'Save & add # new leads' if src else 'Add # leads & connect' }}"{% endif %}>
+      {% if info.target == 'leads' %}{{ ('Save & add %d new leads' if src else 'Add %d leads & connect')|format(n_ready) }}{% else %}{{ 'Save & sync now' if src else 'Connect & sync now' }}{% endif %}</button>
   </div>
 </form>
 {% endblock %}

@@ -183,7 +183,8 @@ U = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345678
 r = admin.get("/sheets/setup", query_string=dict(url=U, name="Dec")); assert r.status_code == 200 and b"Leads Dec" in r.data
 r = admin.post("/sheets/setup", data=dict(csrf=atok, action="preview", url=U, name="Dec", tab=["7", "9"], header_row="2",
                                           first_row="3", last_row="4", col_from="B", col_to="D", target="leads"))
-assert r.status_code == 200 and b"2 rows will be read" in r.data, r.data[:300]
+assert r.status_code == 200 and b"Tab Lead A" in r.data and b"Tab Lead B" in r.data and b"Tab Lead C" not in r.data, r.data[:300]
+assert b"Add 2 leads &amp; connect" in r.data and b"Which column is which?" in r.data
 r = admin.post("/sheets/setup", data=dict(csrf=atok, action="save", url=U, name="Dec", tab=["7"], header_row="2",
                                           first_row="3", last_row="4", col_from="B", col_to="D", target="leads", every_min="0"))
 assert r.status_code == 302
@@ -260,7 +261,47 @@ with app.app_context():
     got = {r_["phone"]: (r_["batch"], r_["source"], r_["notes"]) for r_ in crm.get_db().execute("SELECT phone, batch, source, notes FROM leads WHERE phone LIKE '98333%'")}
 assert got["9833300001"][0] == "Excel file · Jan" and got["9833300002"][0] == "Excel file · Feb", got
 assert got["9833300001"][1] == "Excel file" and "Remark: call after 6" in got["9833300001"][2], got
-r = admin.get("/sheets/setup", query_string=dict(url="https://1drv.ms/x/c/abc123/EXAMPLE")); assert r.status_code == 200 and b"worksheets" in r.data
+r = admin.get("/sheets/setup", query_string=dict(url="https://1drv.ms/x/c/abc123/EXAMPLE")); assert r.status_code == 200 and b"Excel file" in r.data and b"Xl One" in r.data
+# check page: leads shown as they will look, tidy format, sheet order, untick one, remap a column, origin + title
+CT = {"3": [["Client", "Contact No.", "City", "Temple"], ["RAVI KUMAR", "9844400001", "PUNE", "Kedarnath"],
+            ["sunita devi", "9844400002", "nashik", ""], ["Dont Want", "9844400003", "Goa", ""], ["Zed Last", "9844400004", "Agra", ""]]}
+CU = "https://docs.google.com/spreadsheets/d/1CheckCheckCheckCheckCheck0123456789/edit"
+sheets.list_tabs = lambda url: [dict(gid="3", name="Enquiries")]
+sheets.fetch_csv = lambda link: [list(r_) for r_ in CT[link.rsplit("gid=", 1)[1]]]
+sheets._titles[CU] = "Website Leads 2026"
+r = admin.post("/sheets/setup", data=dict(csrf=atok, action="choose", url=CU))
+r = admin.get(r.headers["Location"]); body = r.data.decode()
+assert r.status_code == 200 and 'value="Website Leads 2026"' in body, body[:500]      # the sheet's own name
+assert "Ravi Kumar" in body and "Sunita Devi" in body and "Temple: Kedarnath" in body and "Add 4 leads" in body
+assert body.index("Ravi Kumar") < body.index("Sunita Devi") < body.index("Zed Last")     # sheet order
+from urllib.parse import quote
+with app.app_context():
+    keys = {r_["phone"]: r_["key"] for r_ in sheets.prepare_tab(CT["3"], sheets.settings_of(dict(header_row=-1)), None)["records"]}
+form = dict(csrf=atok, action="save", url=CU, name="Website Leads 2026", target="leads", allot="none", every_min="1440",
+            sync_at="09:00", header_row="-1", tab=["3"], shown_3="1", split="1", cols_3="4",
+            pick_3=[keys["9844400001"], keys["9844400002"], keys["9844400004"]])
+for i, (k, ch) in enumerate([("client", "name"), ("contact no.", "phone"), ("city", "city"), ("temple", "+notes")]):
+    form[f"key_3_{i}"] = k; form[f"map_3_{i}"] = ch
+r = admin.post("/sheets/setup", data=form); assert r.status_code == 302
+with app.app_context():
+    d = crm.get_db()
+    rows_ = d.execute("SELECT id, name, phone, city, origin, batch FROM leads WHERE phone LIKE '984440%' ORDER BY id").fetchall()
+    cs = d.execute("SELECT * FROM sheet_sources WHERE name='Website Leads 2026'").fetchone()
+assert [r_["phone"] for r_ in rows_] == ["9844400001", "9844400002", "9844400004"], [dict(x) for x in rows_]   # unticked one left out, order kept
+assert rows_[0]["name"] == "Ravi Kumar" and rows_[0]["city"] == "Pune" and rows_[1]["name"] == "Sunita Devi"
+assert rows_[0]["origin"] == "Google Sheet “Website Leads 2026”, tab “Enquiries” · row 2", rows_[0]["origin"]
+assert rows_[0]["batch"] == "Website Leads 2026"
+admin.post("/sheets", data=dict(csrf=atok, action="sync", sid=cs["id"]))       # the unticked lead stays out on later syncs
+with app.app_context():
+    assert crm.get_db().execute("SELECT COUNT(*) FROM leads WHERE phone='9844400003'").fetchone()[0] == 0
+r = admin.get(f"/leads/{rows_[0]['id']}"); assert "row 2".encode() in r.data and b"Website Leads 2026" in r.data
+r = admin.get("/leads?batch=Website+Leads+2026&view=all"); b_ = r.data.decode()
+assert b_.index("Ravi Kumar") < b_.index("Sunita Devi") < b_.index("Zed Last")
+# remap: say column C is the name (wrong on purpose) and the preview shows it
+r = admin.post("/sheets/setup", data=dict(csrf=atok, sid=cs["id"], url=CU, name="Website Leads 2026", target="leads", tab=["3"],
+                                          header_row="-1", cols_3="4", key_3_0="client", map_3_0="+notes", key_3_1="contact no.",
+                                          map_3_1="phone", key_3_2="city", map_3_2="name", key_3_3="temple", map_3_3="-"))
+assert r.status_code == 200 and b"<b>Pune</b>" in r.data and b"Client: RAVI KUMAR" in r.data and b"Added before" in r.data
 # bulk delete: ticked leads, then a whole list
 with app.app_context():
     d_ = crm.get_db()

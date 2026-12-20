@@ -59,7 +59,7 @@
   <form method="post" action="{{ url_for('sheet_setup') }}" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <label>Sheet link<input name="url" required placeholder="Google Sheets, OneDrive or SharePoint link" inputmode="url" autocapitalize="none"></label>
-    <label>Name <span class="muted small">(optional)</span><input name="name" maxlength="80" placeholder="e.g. Website enquiries"></label>
+    <label>Name <span class="muted small">(optional: the sheet’s own name is used)</span><input name="name" maxlength="80" placeholder="e.g. Website enquiries"></label>
     {% if targets|length > 1 %}
     <label>Add rows as<select name="target">{% for k, v in targets.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
     {% else %}<input type="hidden" name="target" value="leads">{% endif %}
@@ -70,9 +70,9 @@
       {% for c in callers %}<option value="{{ c.id }}">{{ c.full_name }}</option>{% endfor %}
     </select></label>
     <label>Check for new rows every day at<input type="time" name="sync_at" value="09:00"></label>
-    <button class="btn primary wide" name="action" value="quick">⚡ Import everything now</button>
-    <button class="btn ghost wide" name="action" value="choose">Choose tabs, lists, rows &amp; columns first →</button>
-    <p class="hint"><b>Import everything</b> reads every tab as it is: headings are found automatically, each tab becomes its own list (“Sheet name · Tab name”), columns the CRM has no field for are kept in the lead’s notes, and new rows are added every day at the time above.</p>
+    <button class="btn primary wide" name="action" value="choose">Next: see the leads before adding →</button>
+    <button class="btn ghost wide" name="action" value="quick" data-confirm="Add every lead from every tab without checking them first?">⚡ Add everything without checking</button>
+    <p class="hint">The next page shows every tab as its own section, with each lead exactly as it will appear in the CRM (name, phone, city, other details) and the sheet row it comes from. You can fix which column is which and untick leads before anything is added. Each tab becomes its own list (“Sheet name · Tab name”), and new rows are added every day at the time above.</p>
   </form>
 </section>
 <section class="card how-to-card">
