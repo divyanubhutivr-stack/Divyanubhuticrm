@@ -405,6 +405,24 @@ def select_numbered(rows, st):
 
 
 NOTES, SKIP = "+notes", "-"
+# Facebook / Instagram lead-ad sheets: technical columns left out by default (they can still be switched on)
+TECH_HEADS = {"id", "ad_id", "adset_id", "campaign_id", "form_id", "is_organic", "lead_status", "inbox_url",
+              "retailer_item_id", "vehicle_id", "home_listing_id", "partner_name", "is_qualified", "is_quality",
+              "platform"}      # platform (fb / ig) becomes the lead's source instead
+PLATFORMS = {"fb": "Facebook", "facebook": "Facebook", "ig": "Instagram", "instagram": "Instagram",
+             "an": "Facebook", "msg": "Facebook", "wa": "WhatsApp", "whatsapp": "WhatsApp"}
+
+
+def pretty(text):
+    """what_is_your_budget? -> What is your budget?   10-15_lakh -> 10-15 lakh"""
+    t = (text or "").strip()
+    m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2})?(\.\d+)?([+-]\d{2}:?\d{2}|Z)?", t)
+    if m:                                  # 2026-12-10T10:22:33+05:30 -> 2026-12-10 10:22
+        return f"{m.group(1)} {m.group(2)}"
+    if "_" in t and " " not in t:
+        t = t.replace("_", " ").strip()
+        t = t[:1].upper() + t[1:]
+    return t
 
 
 def head_key(h, i):
@@ -425,11 +443,11 @@ def tab_mapping(header, data, tabmap=None):
         h = hdr[i] if i < len(hdr) else ""
         ch = (tabmap or {}).get(head_key(h, i))
         if ch not in core.IMPORT_FIELDS and ch not in (NOTES, SKIP):
-            ch = by_col.get(i) or (NOTES if h.strip() else SKIP)
+            ch = by_col.get(i) or (SKIP if not h.strip() or h.strip().lower() in TECH_HEADS else NOTES)
         choices.append(ch)
     mapping, extras = {}, []
     for i, ch in enumerate(choices):
-        label = hdr[i].strip() if i < len(hdr) and hdr[i].strip() else f"Column {col_letter(i)}"
+        label = pretty(hdr[i]) if i < len(hdr) and hdr[i].strip() else f"Column {col_letter(i)}"
         if ch in core.IMPORT_FIELDS and ch not in mapping:
             mapping[ch] = i
         elif ch != SKIP:
@@ -467,12 +485,15 @@ def prepare_tab(rows, st, tab, seen=frozenset()):
     hdr = (list(header) + [""] * (width - len(header))) if header else None
     mapping, extras, choices = tab_mapping(hdr, data, (tab or {}).get("map"))
     recs = core._import_records(dict(rows=([hdr] if hdr else []) + data, has_header=bool(hdr), mapping=mapping)) if data else []
+    plat = next((i for i in range(width) if hdr and hdr[i].strip().lower() == "platform"), None)
     for r in recs:
         row = data[r["i"]]
         r["row"] = numbered[r["i"]][0]
         r["key"] = _key(r["phone"]) if r["phone"] else ""
         r["name"], r["city"], r["state"] = tidy(r["name"]), tidy(r["city"]), tidy(r["state"])
-        more = "\n".join(f"{h}: {row[i].strip()}" for i, h in extras if i < len(row) and row[i].strip())
+        more = "\n".join(f"{h}: {pretty(row[i])}" for i, h in extras if i < len(row) and row[i].strip())
+        if not r["source"] and plat is not None and plat < len(row):
+            r["source"] = PLATFORMS.get(row[plat].strip().lower(), "")
         r["notes"] = ((r["notes"] or "") + "\n" + more).strip()[:5000] if more else (r["notes"] or "")
         r["more"] = more
         if r["key"] and r["key"] in seen:
@@ -986,9 +1007,10 @@ def setup_page():
                 _new_id, msg = _save_source(src, url, info, st, u, leave)
                 n_left = sum(len(v) for v in leave.values())
                 flash(("Saved. " if src else f"“{info['name']}” connected. ") + f"Sync: {msg}."
-                      + (f" {n_left} unticked lead{'' if n_left == 1 else 's'} left out." if n_left else ""),
+                      + (f" {n_left} unticked lead{'' if n_left == 1 else 's'} left out." if n_left else "")
+                      + (" Below: every row of the sheet and the lead number it became." if info["target"] == "leads" else ""),
                       "ok" if msg.startswith("OK") else "error")
-                return redirect(url_for("sheets"))
+                return redirect(url_for("sheet_rows", sid=_new_id) if info["target"] == "leads" else url_for("sheets"))
     else:
         if src:
             st = settings_of(src)
@@ -1012,6 +1034,106 @@ def setup_page():
                            fields=core.IMPORT_FIELDS, NOTES=NOTES, SKIP=SKIP,
                            problems=_problems(st), targets=targets, EVERY=EVERY, DAILY=DAILY,
                            callers=core.team_members("stage1"))
+
+
+# --------------------------------------------------------------------------
+# row check: is every row of the sheet in the CRM? (and which lead number it became)
+# --------------------------------------------------------------------------
+OUTCOMES = {  # key: (label, chip colour, counts as accounted for)
+    "added": ("In the CRM", "green"),
+    "dup": ("Was already in the CRM", "plum"),
+    "repeat": ("Repeated in the sheet", ""),
+    "nophone": ("No phone number", "warn"),
+    "bad": ("Phone number not valid", "warn"),
+    "empty": ("Empty row (no name or phone)", ""),
+    "left": ("Left out (unticked)", ""),
+    "new": ("Not added yet: new row", "red"),
+}
+
+
+def _lead_by_phone(db, phone):
+    return db.execute("""SELECT id, name, batch, origin, created_at, phase FROM leads WHERE phone=? OR alt_phone=?
+                         ORDER BY id LIMIT 1""", (phone, phone)).fetchone()
+
+
+def row_check(src):
+    """Every row in the chosen range of every tab, with what happened to it. Nothing is changed."""
+    db = core.get_db()
+    st = settings_of(src)
+    seen = _seen(db, src["id"])
+    prefix = f"{link_label(src['url'])} “{src['name']}”"
+    my_lists = set(lists_of(src))         # leads added before the “from” note existed are matched by their list
+    out = []
+    for tab in (st["tabs"] or [None]):
+        item = dict(name=tab["name"] if tab else "Sheet", rows=[], n={k: 0 for k in OUTCOMES}, list=tab_list_name(src, st, tab))
+        try:
+            raw = read_tab(src["url"], tab)
+        except ValueError as e:
+            item["error"] = str(e)
+            out.append(item)
+            continue
+        prep = prepare_tab(raw, st, tab)
+        _h, head_no, numbered = select_numbered(raw, st)
+        item["head_no"] = head_no
+        by_row = {r["row"]: r for r in prep["records"]}
+        first = {}
+        for n, row in numbered:
+            r = by_row.get(n)
+            if r is None:
+                rec = dict(row=n, name="", phone="", outcome="empty", lead=None,
+                           note=" · ".join(c for c in row if c.strip())[:80])
+            else:
+                lead = _lead_by_phone(db, r["phone"]) if r["phone"] else None
+                rec = dict(row=n, name=r["name"], phone=r["phone"] or r["raw_phone"], lead=lead, note="")
+                if not r["phone"]:
+                    rec["outcome"] = "nophone"
+                elif r["phone"] in first:
+                    rec.update(outcome="repeat", note=f"same phone as row {first[r['phone']]}")
+                elif r["status"] == "skip" and not r["reason"].startswith("Already"):
+                    rec.update(outcome="bad", note=r["reason"])
+                elif lead and ((lead["origin"] or "").startswith(prefix) or (not lead["origin"] and (
+                        lead["batch"] in my_lists or (r["key"] in seen and lead["created_at"] >= src["created_at"])))):
+                    rec["outcome"] = "added"
+                    if tab and lead["origin"] and f"tab “{tab['name']}”" not in lead["origin"]:
+                        rec["note"] = "came in from another tab: " + (lead["origin"] or "").replace(prefix, "").strip(" ,·")
+                elif lead:
+                    rec.update(outcome="dup", note=f"list “{lead['batch']}”" if lead["batch"] else "added by hand")
+                elif r["key"] in seen:
+                    rec["outcome"] = "left"
+                else:
+                    rec["outcome"] = "new"
+                if r["phone"] and r["phone"] not in first:
+                    first[r["phone"]] = n
+            item["n"][rec["outcome"]] += 1
+            item["rows"].append(rec)
+        item["total"] = len(numbered)
+        out.append(item)
+    return out
+
+
+def rows_page(sid):
+    db = core.get_db()
+    src = db.execute("SELECT * FROM sheet_sources WHERE id=? AND target='leads'", (sid,)).fetchone()
+    if src is None:
+        abort(404)
+    tabs = row_check(src)
+    if request.args.get("csv"):
+        import csv as _csv
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        w = _csv.writer(buf)
+        w.writerow(["Tab", "Sheet row", "Name", "Phone", "Result", "Lead no.", "Lead list", "Details"])
+        for t in tabs:
+            for r in t["rows"]:
+                w.writerow([t["name"], r["row"], r["name"], r["phone"], OUTCOMES[r["outcome"]][0],
+                            r["lead"]["id"] if r["lead"] else "", r["lead"]["batch"] if r["lead"] else "", r["note"]])
+        from flask import Response
+        name = re.sub(r"[^A-Za-z0-9 _-]", "", src["name"])[:40] or "sheet"
+        return Response(buf.getvalue(), mimetype="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="row check - {name}.csv"'})
+    total = {k: sum(t["n"][k] for t in tabs if "n" in t) for k in OUTCOMES}
+    return render_template("sheet_rows.html", src=src, tabs=tabs, total=total, rows_total=sum(t.get("total", 0) for t in tabs),
+                           OUTCOMES=OUTCOMES, only=request.args.get("only", ""))
 
 
 # --------------------------------------------------------------------------
@@ -1151,6 +1273,7 @@ def register(app_module):
         db.commit()
     core.app.add_url_rule("/sheets", "sheets", core.admin_required(page), methods=["GET", "POST"])
     core.app.add_url_rule("/sheets/setup", "sheet_setup", core.admin_required(setup_page), methods=["GET", "POST"])
+    core.app.add_url_rule("/sheets/<int:sid>/rows", "sheet_rows", core.admin_required(rows_page))
     core.app.before_request(maybe_auto_sync)
     core.app.jinja_env.globals["sheet_scope"] = scope_text
     core.app.jinja_env.globals["lead_list_groups"] = lead_list_groups

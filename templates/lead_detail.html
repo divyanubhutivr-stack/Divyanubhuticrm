@@ -11,7 +11,7 @@
   <div class="lh-main">
     {{ ui.avatar(c.name, 'lg') }}
     <div>
-      <h1>{{ c.name }}</h1>
+      <h1>{{ c.name }} <span class="lead-no-big">Lead #{{ c.id }}</span></h1>
       <div class="lh-sub">
         <a href="tel:{{ c.phone }}" class="phone-link">{{ ui.icon('phone', 14) }} {{ c.phone }}</a>
         {% if c.alt_phone %}<a href="tel:{{ c.alt_phone }}" class="phone-link muted">{{ c.alt_phone }}</a>{% endif %}

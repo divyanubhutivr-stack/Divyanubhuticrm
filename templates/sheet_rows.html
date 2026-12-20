@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Row check: {{ src.name }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('sheets') }}">← Google Sheets &amp; Excel</a>
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Row check · nothing is changed here</span>
+    <h1>{{ src.name }}: is every lead in the CRM?</h1>
+    <p class="muted">Every row of the sheet, read right now, with what happened to it and its lead number in the CRM. <a href="{{ src.url }}" target="_blank" rel="noopener">Open the sheet ↗</a></p>
+  </div>
+  <div class="btn-row">
+    <a class="btn" href="{{ url_for('sheet_rows', sid=src.id, csv=1) }}">⬇ Download as Excel (CSV)</a>
+    <form method="post" action="{{ url_for('sheets') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="sid" value="{{ src.id }}"><button class="btn primary" name="action" value="sync">⟳ Sync now</button></form>
+  </div>
+</div>
+
+<section class="card rc-sum">
+  <div class="rc-total"><b>{{ rows_total }}</b><span>rows in the sheet</span></div>
+  <span class="rc-eq">=</span>
+  {% for k, o in OUTCOMES.items() if total[k] %}
+  <a class="rc-box {{ 'on' if only == k }}" href="{{ url_for('sheet_rows', sid=src.id, only=None if only == k else k) }}">
+    <b class="{{ o[1] }}">{{ total[k] }}</b><span>{{ o[0] }}</span></a>{{ '<span class="rc-eq">+</span>'|safe if not loop.last }}
+  {% endfor %}
+</section>
+{% if total.new %}<p class="notice warn">{{ total.new }} row{{ '' if total.new == 1 else 's' }} {{ 'is' if total.new == 1 else 'are' }} not in the CRM yet. They are new in the sheet and come in at the next sync. Press <b>Sync now</b> to add them straight away.</p>
+{% elif not (total.nophone or total.bad) %}<p class="notice ok">✓ No lead is missing: every row with a phone number is in the CRM.</p>{% endif %}
+{% if total.nophone or total.bad %}<p class="small muted">Rows without a valid phone number can't become leads. Fix the number in the sheet and they are added at the next sync.</p>{% endif %}
+
+{% for t in tabs %}
+<section class="card tab-sec">
+  <div class="tab-sec-head">
+    <div><h2>{{ t.name }}</h2>
+    <p class="small muted">{% if t.list %}List 📋 {{ t.list }}{% endif %}{% if t.head_no %} · headings in row {{ t.head_no }}{% endif %}{% if t.total is defined %} · {{ t.total }} row{{ '' if t.total == 1 else 's' }}{% endif %}</p></div>
+    {% if t.n %}<div class="tab-counts">{% for k, o in OUTCOMES.items() if t.n[k] %}<span class="chip tiny {{ o[1] }}">{{ t.n[k] }} {{ o[0]|lower }}</span>{% endfor %}</div>{% endif %}
+  </div>
+  {% if t.error %}<p class="notice error small">{{ t.error }}</p>{% else %}
+  <div class="table-wrap flush">
+    <table class="tbl rc-tbl">
+      <thead><tr><th>Sheet row</th><th>Name</th><th>Phone</th><th>Result</th><th>Lead no.</th><th>Details</th></tr></thead>
+      <tbody>
+      {% for r in t.rows if not only or r.outcome == only %}
+        <tr class="rc-{{ r.outcome }}">
+          <td class="tiny muted">{{ r.row }}</td>
+          <td>{{ r.name or '—' }}</td>
+          <td class="nowrap">{{ r.phone or '—' }}</td>
+          <td><span class="chip tiny {{ OUTCOMES[r.outcome][1] }}">{{ OUTCOMES[r.outcome][0] }}</span></td>
+          <td>{% if r.lead %}<a href="{{ url_for('lead_detail', lead_id=r.lead.id) }}"><b>#{{ r.lead.id }}</b></a>{% else %}—{% endif %}</td>
+          <td class="small muted">{{ r.note }}{% if r.lead and r.outcome == 'added' and r.lead.batch and r.lead.batch != t.list %} · list “{{ r.lead.batch }}”{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="6" class="empty">No rows here.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

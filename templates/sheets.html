@@ -31,6 +31,7 @@
       <input type="time" name="sync_at" value="{{ s.sync_at or '09:00' }}" aria-label="Time of the daily sync" class="time-in" data-show-if="every_min={{ DAILY }}">
       <button class="btn small ghost" name="action" value="every">Save</button>
       <a class="btn small ghost" href="{{ url_for('sheet_setup', sid=s.id) }}">⚙ Tabs, lists &amp; rows</a>
+      {% if s.target == 'leads' %}<a class="btn small ghost" href="{{ url_for('sheet_rows', sid=s.id) }}">✓ Row check</a>{% endif %}
       {% if s.active %}<button class="btn small ghost" name="action" value="pause">Pause</button>{% else %}<button class="btn small ghost" name="action" value="resume">Resume</button>{% endif %}
       <button class="btn small ghost danger" name="action" value="delete" data-confirm="Disconnect this sheet? Leads and tasks already added stay.">Disconnect</button>
     </form>

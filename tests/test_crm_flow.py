@@ -302,6 +302,34 @@ r = admin.post("/sheets/setup", data=dict(csrf=atok, sid=cs["id"], url=CU, name=
                                           header_row="-1", cols_3="4", key_3_0="client", map_3_0="+notes", key_3_1="contact no.",
                                           map_3_1="phone", key_3_2="city", map_3_2="name", key_3_3="temple", map_3_3="-"))
 assert r.status_code == 200 and b"<b>Pune</b>" in r.data and b"Client: RAVI KUMAR" in r.data and b"Added before" in r.data
+# row check: every row accounted for, with the lead number it became
+CT["3"] += [["No Number", "", "Goa", ""], ["Ravi Again", "9844400001", "Pune", ""], ["Brand New", "9844400005", "Agra", ""],
+            ["Bad Num", "12345", "Agra", ""], ["", "", "", ""]]
+with app.app_context():
+    d = crm.get_db()
+    d.execute("INSERT INTO leads (name, phone, batch, created_at, updated_at) VALUES ('Old Lead','9844400006','Old list',?,?)", (crm.now_str(), crm.now_str()))
+    d.commit()
+CT["3"].append(["Old Lead", "9844400006", "Delhi", ""])
+r = admin.get(f"/sheets/{cs['id']}/rows"); b_ = r.data.decode()
+assert r.status_code == 200 and f'#{rows_[0]["id"]}' in b_, b_[:400]
+for txt in ("In the CRM", "Left out (unticked)", "No phone number", "Repeated in the sheet", "same phone as row 2",
+            "Not added yet: new row", "Phone number not valid", "Was already in the CRM", "list “Old list”"):
+    assert txt in b_, txt
+assert "<b>9</b><span>rows in the sheet</span>" in b_.replace("\n", ""), b_[b_.find("rc-total"):b_.find("rc-total") + 200]
+r = admin.get(f"/sheets/{cs['id']}/rows?csv=1"); assert r.status_code == 200 and "Brand New" in r.data.decode("utf-8-sig") and "Lead no." in r.data.decode("utf-8-sig")
+assert pooja.get(f"/sheets/{cs['id']}/rows").status_code in (302, 403)
+r = admin.get(f"/sheets/{cs['id']}/rows?only=new"); assert "Brand New" in r.data.decode() and "Sunita Devi" not in r.data.decode()
+r = admin.get("/leads?view=all"); assert f'#{rows_[0]["id"]}</span>'.encode() in r.data
+# Facebook / Instagram lead-ad layout: technical id columns left out, question labels readable, platform -> source
+META = [["id", "created_time", "ad_id", "ad_name", "campaign_id", "campaign_name", "form_id", "is_organic", "platform",
+         "what_is_your_investment_budget?", "full_name", "phone_number", "email", "city", "lead_status"],
+        ["l:120345", "2026-12-10T10:22:33+05:30", "ag:1", "Ad 1", "c:1", "Campaign 1", "f:9", "false", "ig", "10-15_lakh",
+         "MEENA IYER", "p:+919855500001", "m@x.com", "chennai", "CREATED"]]
+with app.app_context():
+    rec = sheets.prepare_tab(META, sheets.settings_of(dict(header_row=-1)), None)["records"][0]
+assert rec["name"] == "Meena Iyer" and rec["phone"] == "9855500001" and rec["city"] == "Chennai" and rec["source"] == "Instagram", rec
+assert "What is your investment budget?: 10-15 lakh" in rec["notes"] and "Campaign name: Campaign 1" in rec["notes"], rec["notes"]
+assert "l:120345" not in rec["notes"] and "ag:1" not in rec["notes"] and "Created time: 2026-12-10 10:22" in rec["notes"], rec["notes"]
 # bulk delete: ticked leads, then a whole list
 with app.app_context():
     d_ = crm.get_db()
